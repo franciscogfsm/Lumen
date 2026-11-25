@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, SearchIcon, TerminalIcon } from "lucide-react";
 
+import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -338,52 +339,59 @@ export default function CommandsPage() {
         <SheetContent className="w-full! max-w-none! gap-0 p-0 sm:w-[46rem]! sm:max-w-[46rem]!">
           {selected && (
             <>
-              <SheetHeader className="border-b px-5 py-4">
-                <SheetTitle className="pr-8">{t("Tool execution details")}</SheetTitle>
-                <SheetDescription>{fmtTime(selected.created_at)}</SheetDescription>
-                <div className="flex flex-wrap items-center gap-2 pt-2">
-                  <Badge variant="outline" className="text-xs font-mono">
+              <SheetHeader className="gap-1 px-6 pt-6 pb-4">
+                <SheetTitle className="pr-10 text-base tracking-tight">{t("Tool execution details")}</SheetTitle>
+                <SheetDescription className="text-xs tabular-nums">{fmtTime(selected.created_at)}</SheetDescription>
+                <div className="flex flex-wrap items-center gap-1.5 pt-3">
+                  <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 font-mono text-[11px]">
                     #{selected.exploration_id}
-                  </Badge>
-                  <Badge variant="outline" className="text-xs font-mono">
+                  </span>
+                  <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 font-mono text-[11px]">
                     {selected.worker || "-"}
-                  </Badge>
-                  <Badge variant="secondary" className="text-xs font-mono">
+                  </span>
+                  <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 font-mono text-[11px]">
                     {selected.tool || "-"}
-                  </Badge>
-                  {selected.is_error ? (
-                    <Badge variant="destructive" className="text-xs">
-                      {t("Failed")}
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary" className="text-xs text-emerald-600">
-                      {t("Success")}
-                    </Badge>
-                  )}
+                  </span>
+                  <span
+                    className={cn(
+                      "ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium text-[11px]",
+                      selected.is_error
+                        ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                    )}
+                  >
+                    <span
+                      className={cn("size-1.5 rounded-full", selected.is_error ? "bg-red-500" : "bg-emerald-500")}
+                    />
+                    {selected.is_error ? t("Failed") : t("Success")}
+                  </span>
                 </div>
               </SheetHeader>
-              <div className="grid min-h-0 flex-1 grid-rows-2 divide-y">
-                <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Input")}</div>
-                  <div className="min-h-0 flex-1 overflow-auto">
-                    <pre className="p-5 font-mono text-xs break-all whitespace-pre-wrap">
-                      {toolInput(selected.command)}
-                    </pre>
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
+                <section className="lumen-enter flex min-w-0 flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-medium text-muted-foreground text-xs">{t("Input")}</h3>
+                    <CopyButton text={toolInput(selected.command)} size="xs" variant="ghost" />
                   </div>
-                </div>
-                <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Output")}</div>
-                  <div className="min-h-0 flex-1 overflow-auto">
-                    <pre
-                      className={cn(
-                        "p-5 font-mono text-xs break-all whitespace-pre-wrap",
-                        selected.is_error && "text-red-600 dark:text-red-400",
-                      )}
-                    >
-                      {selected.output || t("(empty)")}
-                    </pre>
+                  <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+                    <span className="select-none text-muted-foreground">$ </span>
+                    {toolInput(selected.command)}
+                  </pre>
+                </section>
+                <section className="lumen-enter flex min-h-0 min-w-0 flex-1 flex-col gap-2 [animation-delay:60ms]">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-medium text-muted-foreground text-xs">{t("Output")}</h3>
+                    <CopyButton text={selected.output} size="xs" variant="ghost" />
                   </div>
-                </div>
+                  <pre
+                    className={cn(
+                      "min-h-40 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-relaxed",
+                      selected.is_error && "border-red-500/20 bg-red-500/5 text-red-600 dark:text-red-400",
+                    )}
+                  >
+                    {selected.output || t("(empty)")}
+                  </pre>
+                </section>
               </div>
             </>
           )}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRightIcon } from "lucide-react";
 
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +20,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { t } from "@/i18n";
@@ -82,7 +86,7 @@ function ApprovalCount({ count, className }: { count: number; className?: string
 export function NavMain({ items }: { readonly items: readonly NavGroup[] }) {
   const activeUrl = activeSidebarUrl(items, usePathname());
   const pending = usePendingApprovals();
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile, state } = useSidebar();
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -106,6 +110,7 @@ export function NavMain({ items }: { readonly items: readonly NavGroup[] }) {
                     activeUrl={activeUrl}
                     pending={pending}
                     isMobile={isMobile}
+                    iconOnly={state === "collapsed" && !isMobile}
                     onNavigate={closeMobile}
                   />
                 );
@@ -121,7 +126,6 @@ export function NavMain({ items }: { readonly items: readonly NavGroup[] }) {
                     className="rounded-lg px-2.5 max-md:h-9"
                   >
                     <Link
-                      prefetch={false}
                       href={item.url}
                       aria-current={active ? "page" : undefined}
                       target={item.newTab ? "_blank" : undefined}
@@ -147,17 +151,74 @@ function NavGroupMenu({
   activeUrl,
   pending,
   isMobile,
+  iconOnly,
   onNavigate,
 }: {
   item: NavMainParentItem;
   activeUrl: string;
   pending: number;
   isMobile: boolean;
+  iconOnly: boolean;
   onNavigate: () => void;
 }) {
   const hasApprovals = item.subItems.some((sub) => sub.id === "approvals");
   const active = item.subItems.some((sub) => sub.url === activeUrl);
+  const [open, setOpen] = React.useState(active);
+  // Opening a page inside a group (e.g. from search) unfolds that group.
+  React.useEffect(() => {
+    if (active) setOpen(true);
+  }, [active]);
 
+  // Expanded sidebar: the group unfolds in place as a sub-list.
+  if (!iconOnly) {
+    return (
+      <Collapsible asChild open={open} onOpenChange={setOpen}>
+        <SidebarMenuItem>
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton
+              tooltip={item.title}
+              disabled={item.disabled}
+              className="group/parent rounded-lg px-2.5 max-md:h-9"
+            >
+              {item.icon && <item.icon />}
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {hasApprovals && pending > 0 && !open && <ApprovalCount count={pending} />}
+              <ChevronRightIcon
+                aria-hidden="true"
+                className="size-3! opacity-50 transition-transform duration-300 group-data-[state=open]/parent:rotate-90"
+              />
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+            <SidebarMenuSub className="mr-0 pr-0">
+              {item.subItems.map((sub) => {
+                const selected = activeUrl === sub.url;
+                return (
+                  <SidebarMenuSubItem key={sub.id}>
+                    <SidebarMenuSubButton asChild isActive={selected} aria-disabled={sub.disabled}>
+                      <Link
+                        href={sub.url}
+                        target={sub.newTab ? "_blank" : undefined}
+                        rel={sub.newTab ? "noreferrer" : undefined}
+                        aria-current={selected ? "page" : undefined}
+                        onClick={onNavigate}
+                      >
+                        {sub.icon && <sub.icon />}
+                        <span className="min-w-0 flex-1 truncate">{sub.title}</span>
+                        {sub.id === "approvals" && <ApprovalCount count={pending} />}
+                      </Link>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                );
+              })}
+            </SidebarMenuSub>
+          </CollapsibleContent>
+        </SidebarMenuItem>
+      </Collapsible>
+    );
+  }
+
+  // Icon-only sidebar: no room to unfold, so the group opens as a menu beside it.
   return (
     <SidebarMenuItem>
       <DropdownMenu>
@@ -200,7 +261,6 @@ function NavGroupMenu({
                   className="min-h-8 gap-2 rounded-md px-2 aria-[current=page]:bg-accent aria-[current=page]:font-medium"
                 >
                   <Link
-                    prefetch={false}
                     href={sub.url}
                     target={sub.newTab ? "_blank" : undefined}
                     rel={sub.newTab ? "noreferrer" : undefined}
