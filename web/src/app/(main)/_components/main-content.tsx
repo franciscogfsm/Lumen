@@ -41,7 +41,7 @@ export function MainContent({ children }: { children: ReactNode }) {
   const currentUser = useCurrentUser();
   const pathname = usePathname();
   const [version, setVersion] = useState("");
-  // Only set when the backend has the opt-in update check on (ARTEX_UPDATE_CHECK) and found a newer release.
+  // Only set when the backend has the opt-in update check on (LUMEN_UPDATE_CHECK) and found a newer release.
   const [latest, setLatest] = useState("");
 
   useEffect(() => {

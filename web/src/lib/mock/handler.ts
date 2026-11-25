@@ -17,10 +17,13 @@ import type {
   CompanyScopeRule,
   Conversation,
   EvidenceBodyPreview,
+  FindingRemediation,
   FindingRetest,
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  RemediationEntry,
+  RemediationStage,
   ScopeRow,
   Task,
   TaskArchive,
@@ -106,6 +109,7 @@ const mockEvidenceBodies: Record<string, { req: string; resp: string }> = {
 // Runtime state: finding id → binding list (add/remove/reorder, in-memory in the demo). Initialized from the seed on first access.
 const mockFindingTraffic: Record<string, FindingTrafficBinding[]> = {};
 const mockFindingTrafficVersion: Record<string, number> = {};
+const mockRemediationHistory = new Map<string, RemediationEntry[]>();
 let mockBindingSeq = 900;
 
 function mockBuildSnapshot(trafficId: string): TrafficEvidenceSnapshot {
@@ -2030,6 +2034,39 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       queued: false,
     };
   }
+  if (seg[0] === "exploration" && seg[1] === "findings" && seg[3] === "remediation") {
+    const finding = mockFindings.find((item) => item.id === seg[2]);
+    if (!finding) throw new Error("finding not found");
+    const contextTask = q.get("context_task");
+    if (m === "POST" && contextTask && contextTask !== finding.task_id) throw new Error("finding is read-only");
+    const traffic = mockTrafficSummary(finding.id);
+    const result: FindingRemediation = {
+      version: traffic.version,
+      evidence: traffic.bindings.map((binding) => ({
+        id: binding.id, snapshot_id: binding.snapshot_id, role: binding.role,
+        position: binding.position, note_version: binding.note,
+      })),
+      history: mockRemediationHistory.get(finding.id) ?? [],
+    };
+    if (m === "POST") {
+      const stage = b.stage as RemediationStage;
+      const owner = String(b.owner ?? "").trim();
+      const note = String(b.note ?? "").trim();
+      const latest = result.history.at(-1);
+      if (!["open", "in_progress", "ready_for_review", "closed"].includes(stage) || !owner || !note) {
+        throw new Error("invalid remediation update");
+      }
+      if (b.version !== result.version || b.revision !== result.history.length) throw new Error("remediation changed");
+      if (stage === "closed" && (latest?.stage !== "ready_for_review" || latest.version !== result.version)) {
+        throw new Error("review against current evidence is required");
+      }
+      result.history = [...result.history, {
+        stage, owner, note, version: result.version, evidence: result.evidence, saved_at: new Date().toISOString(),
+      }];
+      mockRemediationHistory.set(finding.id, result.history);
+    }
+    return structuredClone(result);
+  }
   // Related traffic evidence: list / bind / edit / unbind / reorder / single message detail (in-memory in the demo).
   // seg = ["exploration","findings",<id>,"traffic", ...]
   if (seg[0] === "exploration" && seg[1] === "findings" && seg[3] === "traffic") {
@@ -2124,6 +2161,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       ...f,
       finding_id: f.id,
       traffic_count: mockTrafficCount(f.id),
+      evidence_version: mockFindingTrafficVersion[f.id],
       ...(inherited ? { inherited: true, source_task_id: f.task_id } : {}),
     };
   }

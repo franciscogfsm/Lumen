@@ -267,7 +267,7 @@ type Manager struct {
 	rewriteMu     sync.Mutex
 	rewriteSet    atomic.Pointer[rewrite.Set]
 	rewriteErrors rewrite.ErrorLog
-	// Capture-proxy constrained Go tampering hooks (P4.2), behind ARTEX_TAMPER_HOOKS_ENABLED.
+	// Capture-proxy constrained Go tampering hooks (P4.2), behind LUMEN_TAMPER_HOOKS_ENABLED.
 	hookMu       sync.Mutex
 	hookSet      atomic.Pointer[traffic.HookSet]
 	hookLoadErrs map[int64]string
@@ -328,7 +328,7 @@ const (
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
 	settingNoaCompaction = "noa_compaction"
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
-	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
+	// LUMEN_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
@@ -468,7 +468,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		if tr != nil {
 			m.traffic = tr
 			m.reloadRewriteRules() // in place before the proxy accepts a connection
-			m.reloadTamperHooks()  // opt-in behind ARTEX_TAMPER_HOOKS_ENABLED=1
+			m.reloadTamperHooks()  // opt-in behind LUMEN_TAMPER_HOOKS_ENABLED=1
 			if scfg, ok := traffic.SOCKS5ConfigFromEnv(); ok {
 				scfg.DialContext = m.interceptor.DialSOCKS5
 				scfg.ResolveUDP4 = m.interceptor.ResolveUDP4

@@ -48,6 +48,7 @@ import type {
   Finding,
   FindingAssetNode,
   FindingGroup,
+  FindingQuery,
   FindingReportState,
   FindingStats,
   FindingStatus,
@@ -85,43 +86,85 @@ const FINDING_VIEWS: FindingView[] = ["flat", "grouped", "asset"];
 
 // One-shot snapshot of the asset tree. Unlike the other two views, the asset view doesn't poll:
 // it re-queries on view entry, filter changes, or finding mutations made on this page.
-interface AssetTreeState {
+interface LoadState {
+  loaded: boolean;
+  loading: boolean;
+  failed: boolean;
+}
+
+interface AssetTreeState extends LoadState {
+  key: string;
   nodes: FindingAssetNode[];
   findingTotal: number;
   truncated: boolean;
   droppedKinds: string[];
-  loaded: boolean;
-  loading: boolean;
 }
 
 const EMPTY_ASSET_TREE: AssetTreeState = {
+  key: "",
   nodes: [],
   findingTotal: 0,
   truncated: false,
   droppedKinds: [],
   loaded: false,
   loading: false,
+  failed: false,
 };
 
 // In the grouped view, every expanded task group carries its own pagination state, independent of the others.
-interface GroupFindingsState {
+interface GroupFindingsState extends LoadState {
   items: Finding[];
   total: number;
   page: number;
   pageSize: number;
-  loaded: boolean;
-  loading: boolean;
 }
 
 // The flat view's page number lives in its own state (not inside the snapshot), so a filter change resets it and triggers a reload.
-interface FlatFindingsState {
+interface FlatFindingsState extends LoadState {
+  key: string;
   items: Finding[];
   total: number;
-  loaded: boolean;
-  loading: boolean;
 }
 
-const EMPTY_FLAT_STATE: FlatFindingsState = { items: [], total: 0, loaded: false, loading: false };
+const EMPTY_FLAT_STATE: FlatFindingsState = {
+  key: "", items: [], total: 0, loaded: false, loading: false, failed: false,
+};
+
+interface FindingGroupsState extends LoadState {
+  key: string;
+  items: FindingGroup[];
+  total: number;
+  findingTotal: number;
+}
+
+const EMPTY_GROUPS: FindingGroupsState = {
+  key: "", items: [], total: 0, findingTotal: 0, loaded: false, loading: false, failed: false,
+};
+
+function FindingsLoadFeedback({ state, retry }: { state: LoadState; retry: () => void }) {
+  if (state.failed) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <p role="status" className="text-sm text-muted-foreground">
+          {state.loaded
+            ? t("Refresh failed. Showing the last loaded results.")
+            : t("Failed to load results.")}
+        </p>
+        <Button size="sm" variant="outline" onClick={retry} disabled={state.loading}>
+          {t("Retry")}
+        </Button>
+      </div>
+    );
+  }
+  if (!state.loaded) {
+    return (
+      <div className="flex min-h-36 items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
+  return null;
+}
 
 function findingGroupKey(group: FindingGroup) {
   return group.task_id === null ? UNASSIGNED_TASK : String(group.task_id);
@@ -152,16 +195,14 @@ export default function FindingsPage() {
   const [search, setSearch] = React.useState("");
   const [query, setQuery] = React.useState("");
   const [expanded, setExpanded] = React.useState<string | null>(null);
-  const [flat, setFlat] = React.useState<FlatFindingsState>(EMPTY_FLAT_STATE);
+  const [flatSnapshot, setFlat] = React.useState<FlatFindingsState>(EMPTY_FLAT_STATE);
   const [flatPage, setFlatPage] = React.useState(1);
   const [flatPageSize, setFlatPageSize] = React.useState(20);
-  const [assetTree, setAssetTree] = React.useState<AssetTreeState>(EMPTY_ASSET_TREE);
+  const [assetTreeSnapshot, setAssetTree] = React.useState<AssetTreeState>(EMPTY_ASSET_TREE);
   const [assetScope, setAssetScope] = React.useState<string | null>(null);
-  const [groups, setGroups] = React.useState<FindingGroup[]>([]);
-  const [groupTotal, setGroupTotal] = React.useState(0);
+  const [groupsSnapshot, setGroups] = React.useState<FindingGroupsState>(EMPTY_GROUPS);
   const [expandedGroups, setExpandedGroups] = React.useState<Set<string>>(() => new Set());
   const [groupFindings, setGroupFindings] = React.useState<Record<string, GroupFindingsState>>({});
-  const [total, setTotal] = React.useState(0);
   const [stats, setStats] = React.useState<FindingStats>(EMPTY_STATS);
   const [statsLoaded, setStatsLoaded] = React.useState(false);
   const [preferencesHydrated, setPreferencesHydrated] = React.useState(false);
@@ -188,6 +229,26 @@ export default function FindingsPage() {
   ]);
   const activeFilterFingerprint = React.useRef(filterFingerprint);
   activeFilterFingerprint.current = filterFingerprint;
+  const activeAssetScope = view === "asset" ? assetScope : null;
+  const listFilters = React.useMemo<Omit<FindingQuery, "page" | "pageSize">>(
+    () => ({ severity, status, reportState, verificationStatus, vulnclass, task, query, sort }),
+    [severity, status, reportState, verificationStatus, vulnclass, task, query, sort],
+  );
+  const flatFilters = React.useMemo(
+    () => ({ ...listFilters, assetScope: activeAssetScope ?? undefined }),
+    [listFilters, activeAssetScope],
+  );
+  const flatKey = JSON.stringify([filterFingerprint, activeAssetScope, flatPage, flatPageSize]);
+  const groupsKey = JSON.stringify([filterFingerprint, page, pageSize]);
+  const flat = flatSnapshot.key === flatKey ? flatSnapshot : EMPTY_FLAT_STATE;
+  const assetTree = assetTreeSnapshot.key === filterFingerprint ? assetTreeSnapshot : EMPTY_ASSET_TREE;
+  const groupList = groupsSnapshot.key === groupsKey ? groupsSnapshot : EMPTY_GROUPS;
+  const groups = groupList.items;
+  const groupTotal = groupList.total;
+  const activeFlatKey = React.useRef(flatKey);
+  const activeGroupsKey = React.useRef(groupsKey);
+  activeFlatKey.current = flatKey;
+  activeGroupsKey.current = groupsKey;
 
   // One lightweight request covers all rows/views, avoiding per-row fetches of full retest history; wait for the previous round to finish before polling again.
   React.useEffect(() => {
@@ -321,7 +382,7 @@ export default function FindingsPage() {
       await api.exportFindings({
         format: exportFormat,
         scope: exportScope,
-        filters: { severity, status, reportState, verificationStatus, vulnclass, task, query, sort },
+        filters: flatFilters,
         ids: [...selectedIds],
       });
       setExportOpen(false);
@@ -346,50 +407,28 @@ export default function FindingsPage() {
   groupFindingsRef.current = groupFindings;
   visibleGroupKeysRef.current = new Set(groups.map(findingGroupKey));
 
-  // The asset view's right-hand list = the flat list + a filter for the selected subtree, so both views share one list state.
-  const activeAssetScope = view === "asset" ? assetScope : null;
-
   // loadFlat fetches the flat view's current page; the task filter goes to the backend, sharing the same filter set as the grouped view.
   const loadFlat = React.useCallback(async () => {
-    const requestFilter = filterFingerprint;
-    if (activeFilterFingerprint.current !== requestFilter) return;
+    if (activeFlatKey.current !== flatKey) return;
     const request = ++flatRequest.current;
-    setFlat((current) => ({ ...current, loading: true }));
+    setFlat((current) => ({
+      ...(current.key === flatKey ? current : EMPTY_FLAT_STATE),
+      key: flatKey,
+      loading: true,
+    }));
     try {
       const result = await api.findingsPage({
+        ...flatFilters,
         page: flatPage,
         pageSize: flatPageSize,
-        severity,
-        status,
-        reportState,
-        verificationStatus,
-        vulnclass,
-        task,
-        query,
-        sort,
-        assetScope: activeAssetScope ?? undefined,
       });
-      if (request !== flatRequest.current || activeFilterFingerprint.current !== requestFilter) return;
-      setFlat({ items: result.items, total: result.total, loaded: true, loading: false });
+      if (request !== flatRequest.current || activeFlatKey.current !== flatKey) return;
+      setFlat({ key: flatKey, items: result.items, total: result.total, loaded: true, loading: false, failed: false });
     } catch {
-      if (request !== flatRequest.current || activeFilterFingerprint.current !== requestFilter) return;
-      // Polling keeps the last successful snapshot visible.
-      setFlat((current) => ({ ...current, loading: false }));
+      if (request !== flatRequest.current || activeFlatKey.current !== flatKey) return;
+      setFlat((current) => ({ ...current, loading: false, failed: true }));
     }
-  }, [
-    activeAssetScope,
-    filterFingerprint,
-    flatPage,
-    flatPageSize,
-    severity,
-    status,
-    reportState,
-    verificationStatus,
-    vulnclass,
-    task,
-    query,
-    sort,
-  ]);
+  }, [flatFilters, flatKey, flatPage, flatPageSize]);
 
   // loadAssetTree fetches the whole asset tree. The tree doesn't change with the selected node (otherwise
   // picking one would collapse it into a single chain), so no assetScope here.
@@ -397,59 +436,55 @@ export default function FindingsPage() {
     const requestFilter = filterFingerprint;
     if (activeFilterFingerprint.current !== requestFilter) return;
     const request = ++assetTreeRequest.current;
-    setAssetTree((current) => ({ ...current, loading: true }));
+    setAssetTree((current) => ({
+      ...(current.key === requestFilter ? current : EMPTY_ASSET_TREE),
+      key: requestFilter,
+      loading: true,
+    }));
     try {
-      const result = await api.findingAssetTree({
-        severity,
-        status,
-        reportState,
-        verificationStatus,
-        vulnclass,
-        task,
-        query,
-        sort,
-      });
+      const result = await api.findingAssetTree(listFilters);
       if (request !== assetTreeRequest.current || activeFilterFingerprint.current !== requestFilter) return;
       setAssetTree({
+        key: requestFilter,
         nodes: result.nodes ?? [],
         findingTotal: result.finding_total ?? 0,
         truncated: Boolean(result.truncated),
         droppedKinds: result.dropped_kinds ?? [],
         loaded: true,
         loading: false,
+        failed: false,
       });
-    } catch (e) {
+    } catch {
       if (request !== assetTreeRequest.current || activeFilterFingerprint.current !== requestFilter) return;
-      setAssetTree((current) => ({ ...current, loading: false }));
-      toast.error(t("Failed to load the asset tree: {error}", { error: (e as Error).message }));
+      setAssetTree((current) => ({ ...current, loading: false, failed: true }));
     }
-  }, [filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, task, query, sort]);
+  }, [filterFingerprint, listFilters]);
 
   const refreshGroups = React.useCallback(async () => {
-    const requestFilter = filterFingerprint;
-    if (activeFilterFingerprint.current !== requestFilter) return;
+    if (activeGroupsKey.current !== groupsKey) return;
     const request = ++groupsRequest.current;
+    setGroups((current) => ({
+      ...(current.key === groupsKey ? current : EMPTY_GROUPS),
+      key: groupsKey,
+      loading: true,
+    }));
     try {
-      const result = await api.findingGroups({
-        page,
-        pageSize,
-        severity,
-        status,
-        reportState,
-        verificationStatus,
-        vulnclass,
-        task,
-        query,
-        sort,
+      const result = await api.findingGroups({ ...listFilters, page, pageSize });
+      if (request !== groupsRequest.current || activeGroupsKey.current !== groupsKey) return;
+      setGroups({
+        key: groupsKey,
+        items: result.items,
+        total: result.total,
+        findingTotal: result.finding_total,
+        loaded: true,
+        loading: false,
+        failed: false,
       });
-      if (request !== groupsRequest.current || activeFilterFingerprint.current !== requestFilter) return;
-      setGroups(result.items);
-      setGroupTotal(result.total);
-      setTotal(result.finding_total);
     } catch {
-      // Polling keeps the last successful snapshot visible.
+      if (request !== groupsRequest.current || activeGroupsKey.current !== groupsKey) return;
+      setGroups((current) => ({ ...current, loading: false, failed: true }));
     }
-  }, [filterFingerprint, page, pageSize, reportState, severity, status, verificationStatus, vulnclass, task, query, sort]);
+  }, [groupsKey, listFilters, page, pageSize]);
 
   const loadGroup = React.useCallback(
     async (key: string, groupPage: number, groupPageSize: number) => {
@@ -457,29 +492,28 @@ export default function FindingsPage() {
       const requestFilter = filterFingerprint;
       if (activeFilterFingerprint.current !== requestFilter) return;
       groupRequests.current[key] = request;
-      setGroupFindings((current) => ({
-        ...current,
-        [key]: {
-          items: current[key]?.items ?? [],
-          total: current[key]?.total ?? 0,
-          page: groupPage,
-          pageSize: groupPageSize,
-          loaded: current[key]?.loaded ?? false,
-          loading: true,
-        },
-      }));
+      setGroupFindings((current) => {
+        const previous = current[key];
+        const samePage = previous?.page === groupPage && previous.pageSize === groupPageSize;
+        return {
+          ...current,
+          [key]: {
+            items: samePage ? previous.items : [],
+            total: previous?.total ?? 0,
+            page: groupPage,
+            pageSize: groupPageSize,
+            loaded: samePage && previous.loaded,
+            loading: true,
+            failed: samePage && previous.failed,
+          },
+        };
+      });
       try {
         const result = await api.findingsPage({
           page: groupPage,
           pageSize: groupPageSize,
-          severity,
-          status,
-          reportState,
-          verificationStatus,
-          vulnclass,
+          ...listFilters,
           task: key,
-          query,
-          sort,
         });
         if (groupRequests.current[key] !== request || activeFilterFingerprint.current !== requestFilter) return;
         setGroupFindings((current) => ({
@@ -491,6 +525,7 @@ export default function FindingsPage() {
             pageSize: result.page_size,
             loaded: true,
             loading: false,
+            failed: false,
           },
         }));
       } catch {
@@ -506,11 +541,12 @@ export default function FindingsPage() {
               loaded: false,
             }),
             loading: false,
+            failed: true,
           },
         }));
       }
     },
-    [filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, query, sort],
+    [filterFingerprint, listFilters],
   );
 
   React.useEffect(() => {
@@ -570,10 +606,8 @@ export default function FindingsPage() {
     setExpandedGroups(new Set());
     setGroupFindings({});
     setFlatPage(1);
-    setFlat(EMPTY_FLAT_STATE);
     // Filters change the tree too; the previously selected node may no longer be in it, so fall back to "All assets".
     setAssetScope(null);
-    setAssetTree(EMPTY_ASSET_TREE);
   }, [filterFingerprint]);
 
   // Switching asset nodes means a different result set; go back to page one.
@@ -596,28 +630,30 @@ export default function FindingsPage() {
   React.useEffect(() => {
     if (!preferencesHydrated) return;
     void activeRetestFingerprint; // including the non-polling asset view, refresh triage status after a retest finishes.
-    const refresh = () => {
+    const refresh = async () => {
       if (view === "flat" || view === "asset") {
-        if (!flatStateRef.current.loading) void loadFlat();
+        if (!flatStateRef.current.loading) await loadFlat();
         return;
       }
-      void refreshGroups();
+      const pending = [refreshGroups()];
       for (const key of expandedGroupsRef.current) {
         if (!visibleGroupKeysRef.current.has(key)) continue;
         const state = groupFindingsRef.current[key];
-        if (state?.loaded && !state.loading) void loadGroup(key, state.page, state.pageSize);
+        if (state && !state.loading) pending.push(loadGroup(key, state.page, state.pageSize));
       }
+      await Promise.all(pending);
     };
-    refresh();
+    void refresh();
     if (view === "asset") return;
     const stopPolling = setVisibleInterval(refresh, 5000);
     return stopPolling;
   }, [activeRetestFingerprint, loadFlat, loadGroup, preferencesHydrated, refreshGroups, view]);
 
   React.useEffect(() => {
+    if (!groupList.loaded) return;
     const lastPage = Math.max(1, Math.ceil(groupTotal / pageSize));
     if (page > lastPage) setPage(lastPage);
-  }, [groupTotal, page, pageSize]);
+  }, [groupList.loaded, groupTotal, page, pageSize]);
 
   React.useEffect(() => {
     if (!flat.loaded) return;
@@ -680,7 +716,7 @@ export default function FindingsPage() {
           });
         if (status !== "all" && next !== status) {
           setFindings((cur) => cur.filter((x) => !isSameFinding(x, f)));
-          setTotal((t) => Math.max(0, t - 1));
+          setGroups((cur) => ({ ...cur, findingTotal: Math.max(0, cur.findingTotal - 1) }));
           setFlat((cur) => ({ ...cur, total: Math.max(0, cur.total - 1) }));
         }
         refreshAfterMutation(f);
@@ -708,7 +744,7 @@ export default function FindingsPage() {
           });
         if (reportState !== "all" && next !== reportState) {
           setFindings((cur) => cur.filter((x) => !isSameFinding(x, f)));
-          setTotal((t) => Math.max(0, t - 1));
+          setGroups((cur) => ({ ...cur, findingTotal: Math.max(0, cur.findingTotal - 1) }));
           setFlat((cur) => ({ ...cur, total: Math.max(0, cur.total - 1) }));
         }
         refreshAfterMutation(f);
@@ -852,7 +888,7 @@ export default function FindingsPage() {
           next.delete(f.finding_id as string);
           return next;
         });
-        setTotal((t) => Math.max(0, t - 1));
+        setGroups((cur) => ({ ...cur, findingTotal: Math.max(0, cur.findingTotal - 1) }));
         setFlat((cur) => ({ ...cur, total: Math.max(0, cur.total - 1) }));
         const rowKey = findingRowKey(f);
         setExpanded((cur) => (cur === rowKey ? null : cur));
@@ -909,7 +945,9 @@ export default function FindingsPage() {
 
   // The "current filter" count in the export dialog: both views share the same filters, only the counting source differs.
   // The flat and asset views share the flat list state; the grouped view's figure comes from the group API's finding_total.
-  const filteredTotal = view === "grouped" ? total : flat.total;
+  const filteredTotal = view === "grouped"
+    ? (groupList.loaded ? groupList.findingTotal : null)
+    : (flat.loaded ? flat.total : null);
   const assetPath = React.useMemo(
     () => (view === "asset" ? assetPathOf(assetTree.nodes, assetScope) : []),
     [assetScope, assetTree.nodes, view],
@@ -938,11 +976,8 @@ export default function FindingsPage() {
   const flatListCard = (
     <Card className="gap-0 py-0">
       <CardContent className="px-0">
-        {flat.loading && !flat.loaded ? (
-          <div className="flex min-h-36 items-center justify-center">
-            <Spinner />
-          </div>
-        ) : (
+        <FindingsLoadFeedback state={flat} retry={() => void loadFlat()} />
+        {flat.loaded && (
           <>
             <FindingsTable items={flat.items} selectAllLabel={t("Select all on this page")} {...rowProps} />
             <TablePagination
@@ -1184,11 +1219,8 @@ export default function FindingsPage() {
           <div className="grid min-h-0 items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
             <Card className="gap-0 py-3 lg:sticky lg:top-4">
               <CardContent className="flex flex-col px-3">
-                {assetTree.loading && !assetTree.loaded ? (
-                  <div className="flex min-h-36 items-center justify-center">
-                    <Spinner />
-                  </div>
-                ) : (
+                <FindingsLoadFeedback state={assetTree} retry={() => void loadAssetTree()} />
+                {assetTree.loaded && (
                   <AssetTree
                     nodes={assetTree.nodes}
                     selected={assetScope}
@@ -1227,7 +1259,9 @@ export default function FindingsPage() {
                     </button>
                   </React.Fragment>
                 ))}
-                <span className="ml-auto shrink-0 text-xs tabular-nums">{t("{count} in total", { count: flat.total })}</span>
+                {flat.loaded && (
+                  <span className="ml-auto shrink-0 text-xs tabular-nums">{t("{count} in total", { count: flat.total })}</span>
+                )}
               </div>
               {flatListCard}
             </div>
@@ -1236,6 +1270,11 @@ export default function FindingsPage() {
 
         {view === "grouped" && (
           <div className="flex flex-col gap-3">
+            {(!groupList.loaded || groupList.failed) && (
+              <Card className="gap-0 py-0">
+                <FindingsLoadFeedback state={groupList} retry={() => void refreshGroups()} />
+              </Card>
+            )}
             {groups.map((group) => {
               const key = findingGroupKey(group);
               const groupOpen = expandedGroups.has(key);
@@ -1246,6 +1285,7 @@ export default function FindingsPage() {
                 pageSize: 10,
                 loaded: false,
                 loading: false,
+                failed: false,
               };
               return (
                 <Card key={key} className="gap-0 py-0">
@@ -1306,11 +1346,11 @@ export default function FindingsPage() {
                   </CardHeader>
                   {groupOpen && (
                     <CardContent className="px-0">
-                      {state.loading && !state.loaded ? (
-                        <div className="flex min-h-36 items-center justify-center">
-                          <Spinner />
-                        </div>
-                      ) : (
+                      <FindingsLoadFeedback
+                        state={state}
+                        retry={() => void loadGroup(key, state.page, state.pageSize)}
+                      />
+                      {state.loaded && (
                         <>
                           <FindingsTable
                             items={state.items}
@@ -1331,22 +1371,24 @@ export default function FindingsPage() {
                 </Card>
               );
             })}
-            {groups.length === 0 && (
+            {groupList.loaded && groups.length === 0 && (
               <Card>
                 <CardContent className="py-12 text-center text-sm text-muted-foreground">{t("No matching findings.")}</CardContent>
               </Card>
             )}
-            <TablePagination
-              page={page}
-              pageSize={pageSize}
-              total={groupTotal}
-              onPageChange={setPage}
-              onPageSizeChange={(nextPageSize) => {
-                setPageSize(nextPageSize);
-                setPage(1);
-              }}
-              pageSizeOptions={[5, 10, 20]}
-            />
+            {groupList.loaded && (
+              <TablePagination
+                page={page}
+                pageSize={pageSize}
+                total={groupTotal}
+                onPageChange={setPage}
+                onPageSizeChange={(nextPageSize) => {
+                  setPageSize(nextPageSize);
+                  setPage(1);
+                }}
+                pageSizeOptions={[5, 10, 20]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -1444,7 +1486,9 @@ export default function FindingsPage() {
               <RadioGroup value={exportScope} onValueChange={(v) => setExportScope(v as typeof exportScope)}>
                 <label htmlFor="export-scope-filtered" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-scope-filtered" value="filtered" />{" "}
-                  {t("Export the current filter results ({count} items)", { count: filteredTotal })}
+                  {filteredTotal === null
+                    ? t("Export the current filter results")
+                    : t("Export the current filter results ({count} items)", { count: filteredTotal })}
                 </label>
                 <label htmlFor="export-scope-all" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-scope-all" value="all" /> {t("Export all")}

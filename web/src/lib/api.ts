@@ -45,6 +45,7 @@ import type {
   FindingQuery,
   FindingRetest,
   FindingReportState,
+  FindingRemediation,
   FindingStats,
   FindingStatus,
   FindingsPage,
@@ -73,6 +74,7 @@ import type {
   NotificationDelivery,
   NotificationFilter,
   NotificationMeta,
+  RemediationUpdate,
   PromptVar,
   PromptVersion,
   SessionTokenUsage,
@@ -648,6 +650,15 @@ export const api = {
     get<FindingTraffic>(
       `/exploration/findings/${id}/traffic${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`,
     ),
+  findingRemediation: (id: string, contextTask?: string) =>
+    get<FindingRemediation>(
+      `/exploration/findings/${id}/remediation${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`,
+    ),
+  appendFindingRemediation: (id: string, update: RemediationUpdate, contextTask?: string) =>
+    post<FindingRemediation>(
+      `/exploration/findings/${id}/remediation${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`,
+      update,
+    ),
   bindFindingTraffic: (id: string, traffic_refs: TrafficEvidenceRef[], contextTask?: string) =>
     post<FindingTraffic>(
       `/exploration/findings/${id}/traffic${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`,
@@ -951,10 +962,10 @@ export const api = {
       throw new ApiError(t("HAR export failed: {error}", { error: msg }), r.status);
     }
     const blob = await r.blob();
-    const exported = Number(r.headers.get("X-ARTEX-HAR-Exported") ?? "0") || 0;
-    const matched = Number(r.headers.get("X-ARTEX-HAR-Matched") ?? "0") || 0;
-    const truncated = r.headers.get("X-ARTEX-HAR-Truncated") === "true";
-    const truncatedReason = r.headers.get("X-ARTEX-HAR-Truncated-Reason") ?? undefined;
+    const exported = Number(r.headers.get("X-Lumen-HAR-Exported") ?? "0") || 0;
+    const matched = Number(r.headers.get("X-Lumen-HAR-Matched") ?? "0") || 0;
+    const truncated = r.headers.get("X-Lumen-HAR-Truncated") === "true";
+    const truncatedReason = r.headers.get("X-Lumen-HAR-Truncated-Reason") ?? undefined;
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objectUrl;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify ARTEX locally, reproducing the checks from .github/workflows/ci.yml.
+# Verify Lumen locally, reproducing the checks from .github/workflows/ci.yml.
 #
 # Usage:
 #   scripts/verify.sh [--full] [--go-only] [--web-only] [--keep-going]
@@ -13,6 +13,10 @@
 # The default is the fast set: gofmt, build, vet, tests, web type-check and web
 # unit tests, shellcheck and the shell/python checks. It does not need Docker.
 set -euo pipefail
+# Legacy ARTEX_* variables still work after the rename to LUMEN_*.
+for _k in $(compgen -e); do
+  case $_k in ARTEX_*) _n="LUMEN_${_k#ARTEX_}"; [ -n "${!_n+x}" ] || export "$_n=${!_k}" ;; esac
+done
 cd "$(dirname "$0")/.."
 
 usage() { sed -n '2,14p' "$0" | sed 's/^# \?//'; }
@@ -86,8 +90,8 @@ if want_go; then
     exit 1
   fi
 
-  if [ -z "${ARTEX_PG_DSN:-}" ]; then
-    printf 'note: ARTEX_PG_DSN is unset; PostgreSQL-dependent tests will skip themselves\n'
+  if [ -z "${LUMEN_PG_DSN:-}" ]; then
+    printf 'note: LUMEN_PG_DSN is unset; PostgreSQL-dependent tests will skip themselves\n'
   fi
 
   check_gofmt() {

@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/archivestore"
+	"github.com/Autumn-27/artex/config"
 )
 
 func main() {
+	config.AliasLegacyEnv()
 	if err := check(); err != nil {
 		log.Fatal(err)
 	}
@@ -33,7 +35,7 @@ func check() error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	data := []byte("ARTEX object storage connectivity check " + time.Now().UTC().Format(time.RFC3339Nano))
+	data := []byte("Lumen object storage connectivity check " + time.Now().UTC().Format(time.RFC3339Nano))
 	h := sha256.Sum256(data)
 	checksum := hex.EncodeToString(h[:])
 	uri := s.URI(0, time.Now().UnixNano(), checksum)

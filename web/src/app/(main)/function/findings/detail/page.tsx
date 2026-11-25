@@ -33,6 +33,7 @@ import {
   VerificationBadge,
 } from "../_components/findings-table";
 import { FindingLineageView } from "./lineage";
+import { RemediationPanel } from "./remediation-panel";
 
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 const FINDING_STATUSES: FindingStatus[] = [
@@ -61,10 +62,7 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function FindingDetailInner() {
-  const searchParams = useSearchParams();
-  const id = searchParams.get("id") ?? "";
-  const contextTaskId = searchParams.get("context_task") ?? "";
+function FindingDetailInner({ id, contextTaskId }: { id: string; contextTaskId: string }) {
   const [finding, setFinding] = React.useState<Finding | null>(null);
   const [loaded, setLoaded] = React.useState(false);
   const [tab, setTab] = React.useState("overview");
@@ -190,6 +188,7 @@ function FindingDetailInner() {
           <div className="grid gap-4 lg:grid-cols-3">
             {/* Left column */}
             <div className="flex flex-col gap-4 lg:col-span-2">
+              <RemediationPanel finding={finding} id={id} contextTask={contextTaskId || undefined} />
               <Card>
                 <CardHeader>
                   <CardTitle className="text-sm">{t("Digest")}</CardTitle>
@@ -233,13 +232,15 @@ function FindingDetailInner() {
                   </CardContent>
                 </Card>
               )}
-              <FindingTrafficPanel
-                key={id}
-                findingId={id}
-                contextTask={contextTaskId || undefined}
-                readOnly={finding.inherited}
-                onChanged={load}
-              />
+              <div id="finding-linked-evidence" className="scroll-mt-24">
+                <FindingTrafficPanel
+                  key={id}
+                  findingId={id}
+                  contextTask={contextTaskId || undefined}
+                  readOnly={finding.inherited}
+                  onChanged={load}
+                />
+              </div>
               {/* Below evidence: detailed report (rendered Markdown) */}
               <Card>
                 <CardHeader className="flex-row items-center justify-between">
@@ -418,11 +419,18 @@ function FindingDetailInner() {
   );
 }
 
+function FindingDetailRoute() {
+  const searchParams = useSearchParams();
+  const id = searchParams.get("id") ?? "";
+  const contextTaskId = searchParams.get("context_task") ?? "";
+  return <FindingDetailInner key={JSON.stringify([id, contextTaskId])} id={id} contextTaskId={contextTaskId} />;
+}
+
 // useSearchParams must sit under a Suspense boundary for static export.
 export default function FindingDetailPage() {
   return (
     <React.Suspense fallback={null}>
-      <FindingDetailInner />
+      <FindingDetailRoute />
     </React.Suspense>
   );
 }

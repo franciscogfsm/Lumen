@@ -1,4 +1,4 @@
-// Command artex runs the ARTEX backend: the dual PostgreSQL graph stores,
+// Command artex runs the Lumen backend: the dual PostgreSQL graph stores,
 // the event-driven exploration engine, and the JSON HTTP API consumed by the
 // shadcn/ui frontend.
 package main
@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
@@ -81,7 +80,7 @@ func main() {
 	// Started as the Bash shim or as an MCP drop command: drop the identity and exec
 	// the real program. It returns only for an ordinary start.
 	server.RunExecShimIfRequested(os.Args)
-	aliasLumenEnv()
+	config.AliasLegacyEnv()
 	// Before any listener or child exists: keep the secrets out of /proc/<pid>/environ.
 	server.SealProcessEnv()
 	os.Exit(run())
@@ -141,9 +140,9 @@ func run() int {
 	// JWT signing key directory (also holds secret.key, see server.NewManager).
 	keyDir := config.KeyDir()
 	// Proxies whose X-Forwarded-For the login rate limit reads; empty trusts none.
-	trusted, err := server.ParseTrustedProxies(os.Getenv("ARTEX_TRUSTED_PROXIES"))
+	trusted, err := server.ParseTrustedProxies(os.Getenv("LUMEN_TRUSTED_PROXIES"))
 	if err != nil {
-		log.Printf("[config] ARTEX_TRUSTED_PROXIES: %v", err)
+		log.Printf("[config] LUMEN_TRUSTED_PROXIES: %v", err)
 		return 1
 	}
 	trustedAddrs := make([]string, 0, len(trusted))
@@ -261,20 +260,4 @@ func shutdownContext(signalCtx context.Context) (context.Context, context.Cancel
 		}
 	}()
 	return ctx, shutdown
-}
-
-// aliasLumenEnv maps each LUMEN_X variable onto ARTEX_X (the name the code reads), unless ARTEX_X
-// is already set, and drops the LUMEN_ copy so a secret isn't left behind after SealProcessEnv.
-func aliasLumenEnv() {
-	for _, kv := range os.Environ() {
-		k, v, _ := strings.Cut(kv, "=")
-		name, ok := strings.CutPrefix(k, "LUMEN_")
-		if !ok || name == "" {
-			continue
-		}
-		if _, set := os.LookupEnv("ARTEX_" + name); !set {
-			os.Setenv("ARTEX_"+name, v)
-		}
-		os.Unsetenv(k)
-	}
 }

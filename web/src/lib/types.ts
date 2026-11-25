@@ -1,4 +1,4 @@
-// ARTEX domain model — types used across the UI.
+// Lumen domain model — types used across the UI.
 // Derived from the functional spec (section 7: key data shapes).
 
 export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
@@ -1728,6 +1728,39 @@ export interface FindingTraffic {
   version: number;
   report_version: number;
   bindings: FindingTrafficBinding[];
+}
+
+export type RemediationStage = "open" | "in_progress" | "ready_for_review" | "closed";
+
+export interface RemediationEvidence {
+  id: string;
+  snapshot_id: string;
+  role: TrafficEvidenceRole;
+  position: number;
+  note_version: string;
+}
+
+export interface RemediationEntry {
+  stage: RemediationStage;
+  owner: string;
+  note: string;
+  version: number;
+  saved_at: string;
+  evidence: RemediationEvidence[];
+}
+
+export interface FindingRemediation {
+  version: number;
+  evidence: RemediationEvidence[];
+  history: RemediationEntry[];
+}
+
+export interface RemediationUpdate {
+  stage: RemediationStage;
+  owner: string;
+  note: string;
+  version: number;
+  revision: number;
 }
 export interface EvidenceBodyPreview {
   content: string;
