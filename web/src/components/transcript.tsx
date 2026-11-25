@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { intlLocale, t } from "@/i18n";
 import { Markdown } from "@/components/markdown";
-import { TerminalGlyph, ToolkitGlyph } from "@/components/icons/glyphs";
+import { AgentGlyph, TerminalGlyph, ToolkitGlyph } from "@/components/icons/glyphs";
 import { CheckDraw, CrossDraw, SpinnerArc, ThinkingIndicator, useTypewriter } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,8 @@ function workerColor(name: string): string {
 }
 
 const chip = (worker: string) =>
-  "mt-0.5 shrink-0 rounded px-1 text-[9px] font-medium text-white " + workerColor(worker);
+  "inline-flex h-4 shrink-0 items-center rounded px-1.5 text-[9px] font-medium leading-none text-white " +
+  workerColor(worker);
 
 // useInView latches true when the ref'd element first comes within `rootMargin` of
 // the enclosing scroll viewport. Blocks that always show their full body (user
@@ -487,12 +488,12 @@ function ToolBlock({
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="group/row flex w-full items-start gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
+        className="group/row flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
       >
-        <span className="mt-0.5 text-muted-foreground">
+        <span className="flex text-muted-foreground">
           <ChevronRight className={"size-3 transition-transform duration-300 " + (open ? "rotate-90" : "")} />
         </span>
-        <span data-tool-icon className="relative mt-0.5 grid size-3.5 shrink-0 place-items-center">
+        <span data-tool-icon className="relative grid size-3.5 shrink-0 place-items-center">
           <ToolIcon
             className={
               "size-3.5 transition-[color,transform] duration-300 " +
@@ -580,12 +581,12 @@ function MessageBlock({
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
+        className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
       >
-        <span className="mt-0.5 text-muted-foreground">
+        <span className="flex text-muted-foreground">
           <ChevronRight className={"size-3 transition-transform duration-300 " + (open ? "rotate-90" : "")} />
         </span>
-        <Icon className={"mt-0.5 size-3.5 shrink-0 " + tone} />
+        <Icon className={"size-3.5 shrink-0 " + tone} />
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
         <span className={"min-w-0 flex-1 truncate " + tone + (typing ? " lumen-streaming-inline" : "")}>
           {bodyShown}
@@ -657,8 +658,8 @@ function UserRow({ step, intent, getDetail }: { step: Activity; intent?: boolean
   }, [inView, step.seq, getDetail, step.summary, inline]);
   const { text, attachments, targetDerivedHosts } = parseUserBody(full ?? step.summary);
   return (
-    <div ref={ref} className="lumen-enter mt-3 mb-2 flex min-w-0 justify-end gap-2">
-      <div className="flex min-w-0 max-w-[85%] flex-col items-end gap-1.5">
+    <div ref={ref} className="group/msg lumen-enter mt-4 mb-2 flex min-w-0 justify-end gap-2">
+      <div className="flex min-w-0 max-w-[80%] flex-col items-end gap-1.5">
         {targetDerivedHosts && targetDerivedHosts.length > 0 && (
           <span
             className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-700 text-xs [overflow-wrap:anywhere] dark:text-amber-400"
@@ -683,15 +684,19 @@ function UserRow({ step, intent, getDetail }: { step: Activity; intent?: boolean
           </div>
         )}
         {text && (
-          <div className="min-w-0 max-w-full whitespace-pre-wrap rounded-lg rounded-tr-sm bg-primary px-3 py-1.5 text-sm text-primary-foreground [overflow-wrap:anywhere]">
+          <div className="lumen-user-bubble min-w-0 max-w-full whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm leading-relaxed text-primary-foreground [overflow-wrap:anywhere]">
             {text}
           </div>
         )}
-        <ActivityTime ts={step.ts} />
+        <span className="opacity-0 transition-opacity duration-200 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
+          <ActivityTime ts={step.ts} />
+        </span>
       </div>
-      <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10">
-        <Icon className="size-3.5 text-primary" />
-      </div>
+      {intent && (
+        <div className="mt-1 flex size-6 shrink-0 items-center justify-center rounded-full border bg-card">
+          <Icon className="size-3.5 text-muted-foreground" />
+        </div>
+      )}
     </div>
   );
 }
@@ -726,22 +731,31 @@ function AnswerBlock({
   }, [inView, step.seq, getDetail, step.summary]);
   const { shown, typing } = useTypewriter(full ?? step.summary, stream && !step.is_error);
   return (
-    <div ref={ref} className="lumen-enter mb-2 mt-1 flex min-w-0 flex-col gap-1">
-      <div
-        className={
-          "min-w-0 flex-1 break-words rounded-lg bg-muted px-3 py-2 " +
-          (step.is_error ? "text-sm text-red-600 dark:text-red-400" : "") +
-          (typing ? " lumen-streaming" : "")
-        }
-        aria-busy={typing || undefined}
-      >
-        {step.is_error ? (
-          <span className="whitespace-pre-wrap">{full ?? step.summary}</span>
-        ) : (
-          <Markdown text={shown} />
-        )}
+    <div ref={ref} className="group/msg lumen-enter mt-2 mb-3 flex min-w-0 gap-3">
+      <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border bg-card shadow-xs">
+        <AgentGlyph className="size-3.5" />
       </div>
-      <ActivityTime ts={step.ts} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div
+          className={
+            "min-w-0 break-words leading-relaxed " +
+            (step.is_error
+              ? "rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-600 dark:text-red-400"
+              : "") +
+            (typing ? " lumen-streaming" : "")
+          }
+          aria-busy={typing || undefined}
+        >
+          {step.is_error ? (
+            <span className="whitespace-pre-wrap">{full ?? step.summary}</span>
+          ) : (
+            <Markdown text={shown} />
+          )}
+        </div>
+        <span className="opacity-0 transition-opacity duration-200 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
+          <ActivityTime ts={step.ts} />
+        </span>
+      </div>
     </div>
   );
 }

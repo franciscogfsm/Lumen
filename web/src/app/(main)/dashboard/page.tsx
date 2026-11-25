@@ -10,7 +10,6 @@ import {
   BugIcon,
   ClockIcon,
   NetworkIcon,
-  RotateCwIcon,
   ShieldCheckIcon,
   TargetIcon,
   ZapIcon,
@@ -19,7 +18,6 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Progress } from "@/components/ui/progress";
@@ -152,9 +150,6 @@ export default function DashboardPage() {
   const [tools, setTools] = React.useState<Tool[]>([]);
   const [llmProfiles, setLLMProfiles] = React.useState<LLMProfile[]>([]);
   const [sources, setSources] = React.useState<Record<string, boolean>>({});
-  const [refreshing, setRefreshing] = React.useState(true);
-  const [refreshVersion, setRefreshVersion] = React.useState(0);
-  const [lastUpdated, setLastUpdated] = React.useState<number | null>(null);
   const [tokenVersion, setTokenVersion] = React.useState<"old" | "new">("new");
 
   React.useEffect(() => {
@@ -192,15 +187,9 @@ export default function DashboardPage() {
       read("profiles", api.llmProfiles, setLLMProfiles),
       read("usage", () => api.usageStats(365), setUsageStats),
     ]);
-    setRefreshing(true);
     const initialLive = live();
     const initialOverview = overview();
     const initialSystem = system();
-    void Promise.all([initialLive, initialOverview, initialSystem]).then((results) => {
-      if (!alive) return;
-      if (results.every((group) => group.every(Boolean))) setLastUpdated(Date.now());
-      setRefreshing(false);
-    });
     const stopLive = setVisibleInterval(async () => { await initialLive; if (alive) await live(); }, 8000);
     const stopOverview = setVisibleInterval(async () => { await initialOverview; if (alive) await overview(); }, 25000);
     const stopSystem = setVisibleInterval(async () => { await initialSystem; if (alive) await system(); }, 60000);
@@ -210,7 +199,7 @@ export default function DashboardPage() {
       stopOverview();
       stopSystem();
     };
-  }, [refreshVersion]);
+  }, []);
 
   React.useEffect(() => {
     if (tokenVersion !== "old") return;
@@ -228,7 +217,7 @@ export default function DashboardPage() {
     void load();
     const stop = setVisibleInterval(load, 60000);
     return () => { alive = false; stop(); };
-  }, [refreshVersion, tokenVersion]);
+  }, [tokenVersion]);
 
   // ── derived ───────────────────────────────────────────────────────────────
 
@@ -456,49 +445,12 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-5 pb-8">
-      <header className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/12 via-card to-card">
-        <div className="flex flex-wrap items-start justify-between gap-5 px-5 py-6 sm:px-7 sm:py-7">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("Overview")}</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
-              {refreshing ? t("Refreshing dashboard…") : hasUnavailableSources ? (
-                <><span className="size-2 rounded-full bg-amber-500" />{t("Some dashboard data is unavailable. Last loaded results are shown where available.")}</>
-              ) : (
-                <><LiveDot className="motion-reduce:animate-none" />{t("System-wide status · live refresh")}</>
-              )}
-              {lastUpdated !== null && (
-                <span className="text-xs">
-                  {t("Last full refresh at {time}", { time: new Date(lastUpdated).toLocaleTimeString(intlLocale, { hour: "2-digit", minute: "2-digit" }) })}
-                </span>
-              )}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" disabled={refreshing} onClick={() => setRefreshVersion((value) => value + 1)}>
-            <RotateCwIcon className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />
-            {t("Refresh")}
-          </Button>
-        </div>
-        <div className="grid border-t bg-background/30 sm:grid-cols-2">
-          <Link href="/function/findings" className="group flex min-w-0 items-center gap-4 px-5 py-4 hover:bg-primary/5 focus-visible:outline-ring sm:px-7">
-            <span className="rounded-lg bg-primary/10 p-2.5 text-primary"><BugIcon className="size-5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{t("Findings awaiting triage")}</span>
-              <span className="block text-xs text-muted-foreground">{t("Review findings")}</span>
-            </span>
-            <span className="text-xl font-semibold tabular-nums">{sources.findingStats && findingStats ? number.format(findingStats.pending) : "—"}</span>
-            <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
-          </Link>
-          <Link href="/system/intercept/approvals" className="group flex min-w-0 items-center gap-4 border-t px-5 py-4 hover:bg-primary/5 focus-visible:outline-ring sm:border-t-0 sm:border-l sm:px-7">
-            <span className="rounded-lg bg-amber-500/12 p-2.5 text-amber-600 dark:text-amber-400"><ShieldCheckIcon className="size-5" /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{t("Pending approvals")}</span>
-              <span className="block text-xs text-muted-foreground">{t("Review approvals")}</span>
-            </span>
-            <span className="text-xl font-semibold tabular-nums">{sources.approvals ? number.format(pendingCount) : "—"}</span>
-            <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
-          </Link>
-        </div>
-      </header>
+      {hasUnavailableSources && (
+        <p className="flex items-center gap-2 text-muted-foreground text-xs" role="status">
+          <span className="size-1.5 rounded-full bg-amber-500" />
+          {t("Some dashboard data is unavailable. Last loaded results are shown where available.")}
+        </p>
+      )}
 
       {/* ── Row 1: 5 stat cards ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
