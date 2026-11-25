@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 
 import { X } from "lucide-react";
 
-import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { t } from "@/i18n";
@@ -88,22 +87,18 @@ export function MainContent({ children }: { children: ReactNode }) {
       {updateBanner}
       <header
         className={cn(
-          "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
-          "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-50 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/50 [html[data-navbar-style=sticky]_&]:backdrop-blur-md",
+          "shrink-0 px-3 pt-3 md:px-6",
+          "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-40",
         )}
       >
-        <div className="flex w-full items-center justify-between px-4 lg:px-6">
-          <div className="flex items-center gap-1 lg:gap-2">
-            <SidebarTrigger className="-ml-1" />
-            <Separator
-              orientation="vertical"
-              className="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
-            />
-            <SearchDialog />
+        <div className="flex min-h-14 items-center gap-1.5 rounded-full border border-border/80 bg-card/90 px-2 shadow-sm shadow-black/5 backdrop-blur-xl sm:gap-3 lg:grid lg:grid-cols-[minmax(8rem,1fr)_minmax(0,27rem)_minmax(8rem,1fr)] lg:px-3">
+          <div className="flex shrink-0 items-center">
+            <SidebarTrigger className="size-9 rounded-full border border-border/60 bg-background/55" />
           </div>
-          <div className="flex items-center gap-2">
+          <SearchDialog />
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-0.5 sm:gap-1">
             {version && (
-              <span className="font-medium text-muted-foreground text-xs tabular-nums">{t("Version · {version}", { version })}</span>
+              <span className="mr-2 hidden whitespace-nowrap text-xs font-medium text-muted-foreground tabular-nums 2xl:inline">{t("Version · {version}", { version })}</span>
             )}
             <LayoutControls />
             <ThemeSwitcher />

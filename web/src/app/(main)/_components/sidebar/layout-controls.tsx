@@ -100,7 +100,7 @@ export function LayoutControls() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost">
+        <Button size="icon" variant="ghost" className="rounded-full" aria-label={t("Preferences")}>
           <Settings />
         </Button>
       </PopoverTrigger>

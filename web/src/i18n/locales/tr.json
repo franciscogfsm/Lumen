@@ -1,4 +1,12 @@
 {
+  "Search pages": "Sayfalarda ara",
+  "Search pages and sections": "Sayfa ve bölümlerde ara",
+  "Quick access": "Hızlı erişim",
+  "Navigate": "Gezin",
+  "Activity records": "Etkinlik kayıtları",
+  "Models and tools": "Modeller ve araçlar",
+  "Approvals and rules": "Onaylar ve kurallar",
+  "Configuration": "Yapılandırma",
   "Refreshing dashboard…": "Gösterge paneli yenileniyor…",
   "Some dashboard data is unavailable. Last loaded results are shown where available.": "Bazı gösterge paneli verilerine ulaşılamıyor. Varsa son yüklenen sonuçlar gösteriliyor.",
   "Last full refresh at {time}": "Son tam yenileme: {time}",

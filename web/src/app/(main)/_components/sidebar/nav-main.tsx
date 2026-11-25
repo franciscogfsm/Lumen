@@ -3,168 +3,49 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChevronRightIcon } from "lucide-react";
 
-import { ChevronRight } from "lucide-react";
-import { api } from "@/lib/api";
-
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   SidebarGroup,
-  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { t } from "@/i18n";
-import { cn } from "@/lib/utils";
-import type {
-  NavBadge,
-  NavGroup,
-  NavMainItem,
-  NavMainLinkItem,
-  NavMainParentItem,
-} from "@/navigation/sidebar/sidebar-items";
+import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
+import type { NavGroup, NavMainParentItem } from "@/navigation/sidebar/sidebar-items";
 
-interface NavMainProps {
-  readonly items: readonly NavGroup[];
-}
-interface NavItemProps {
-  readonly item: NavMainItem;
-  readonly isItemActive: (item: NavMainItem) => boolean;
-  readonly isSubItemActive: (url: string) => boolean;
-  readonly isSubmenuOpen: (item: NavMainParentItem) => boolean;
-}
-
-interface NavLinkItemProps {
-  readonly item: NavMainLinkItem;
-  readonly isActive: boolean;
-  readonly showIconFallback: boolean;
-}
-
-interface NavLinkIconProps {
-  readonly item: NavMainLinkItem;
-  readonly showFallback: boolean;
-}
-
-interface NavDropdownItemProps {
-  readonly item: NavMainParentItem;
-  readonly isActive: boolean;
-  readonly isSubItemActive: (url: string) => boolean;
-}
-
-interface NavCollapsibleItemProps {
-  readonly item: NavMainParentItem;
-  readonly isActive: boolean;
-  readonly defaultOpen: boolean;
-  readonly isSubItemActive: (url: string) => boolean;
-}
-
-function CollapsedIconFallback({ title }: { title: string }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center rounded-xs font-medium text-[10px] outline">
-      {title.slice(0, 1)}
-    </span>
-  );
-}
-
-function hasSubItems(item: NavMainItem): item is NavMainParentItem {
-  return Boolean(item.subItems?.length);
-}
-
-export function NavMain({ items }: NavMainProps) {
-  const rawPath = usePathname();
-  // Route segments contain Chinese, so the pathname may be percent-encoded; decode it before comparing against nav urls so highlighting hits.
-  const path = (() => {
-    try {
-      return decodeURIComponent(rawPath);
-    } catch {
-      return rawPath;
-    }
-  })();
-
-  const isItemActive = (item: NavMainItem) => {
-    if (hasSubItems(item)) {
-      return item.subItems.some((sub) => path.startsWith(sub.url));
-    }
-
-    return path === item.url;
-  };
-
-  const isSubItemActive = (url: string) => {
-    return path === url;
-  };
-
-  const isSubmenuOpen = (item: NavMainParentItem) => {
-    return item.subItems.some((sub) => path.startsWith(sub.url));
-  };
-
-  return (
-    <>
-      {items.map((group) => (
-        <SidebarGroup key={group.id}>
-          {group.label && (
-            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
-              {group.label}
-            </SidebarGroupLabel>
-          )}
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {group.items.map((item) => (
-                <NavItem
-                  key={item.id}
-                  item={item}
-                  isItemActive={isItemActive}
-                  isSubItemActive={isSubItemActive}
-                  isSubmenuOpen={isSubmenuOpen}
-                />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
-    </>
-  );
-}
-
-function NavItem({ item, isItemActive, isSubItemActive, isSubmenuOpen }: NavItemProps) {
-  const { state, isMobile } = useSidebar();
-  const isCollapsedDesktop = state === "collapsed" && !isMobile;
-
-  if (!hasSubItems(item)) {
-    return <NavLinkItem item={item} isActive={isItemActive(item)} showIconFallback={isCollapsedDesktop} />;
+function activeSidebarUrl(items: readonly NavGroup[], rawPath: string) {
+  let path = rawPath;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    // An invalid escape can still be compared as a literal pathname.
   }
 
-  if (isCollapsedDesktop) {
-    return <NavDropdownItem item={item} isActive={isItemActive(item)} isSubItemActive={isSubItemActive} />;
+  let active = "";
+  for (const group of items) {
+    for (const item of group.items) {
+      for (const { url } of item.subItems ?? [item]) {
+        if (url && url.length > active.length && (path === url || path.startsWith(url + "/"))) active = url;
+      }
+    }
   }
-
-  return (
-    <NavCollapsibleItem
-      item={item}
-      isActive={isItemActive(item)}
-      defaultOpen={isSubmenuOpen(item)}
-      isSubItemActive={isSubItemActive}
-    />
-  );
+  return active;
 }
 
-// InterceptPendingBadge polls /api/intercept/pending every 5 s and shows a red
-// count badge when there are unresolved approval requests.
-function InterceptPendingBadge() {
+function usePendingApprovals() {
   const [count, setCount] = React.useState(0);
   React.useEffect(() => {
     let live = true;
@@ -172,81 +53,163 @@ function InterceptPendingBadge() {
       try {
         const list = await api.interceptPending();
         if (live) setCount(list.length);
-      } catch { /* ignore */ }
+      } catch {
+        // Keep the last count until the next successful refresh.
+      }
     }
-    poll();
-    const stopPolling = setVisibleInterval(poll, 5000);
-    return () => { live = false; stopPolling(); };
+    void poll();
+    const stop = setVisibleInterval(poll, 5000);
+    return () => {
+      live = false;
+      stop();
+    };
   }, []);
-  if (count === 0) return null;
+  return count;
+}
+
+function ApprovalCount({ count, className }: { count: number; className?: string }) {
+  if (!count) return null;
   return (
-    <SidebarMenuBadge className="flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-1 ring-amber-400/40">
+    <span
+      aria-label={t("Pending approvals ({count})", { count })}
+      className={`min-w-4 shrink-0 rounded-full bg-amber-500/15 px-1 text-center text-[10px] leading-4 font-semibold tabular-nums text-amber-800 dark:text-amber-300 ${className ?? ""}`}
+    >
       {count > 99 ? "99+" : count}
-    </SidebarMenuBadge>
+    </span>
   );
 }
 
-function NavLinkItem({ item, isActive, showIconFallback }: NavLinkItemProps) {
+export function NavMain({ items }: { readonly items: readonly NavGroup[] }) {
+  const activeUrl = activeSidebarUrl(items, usePathname());
+  const pending = usePendingApprovals();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const closeMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild aria-disabled={item.disabled} tooltip={item.title} isActive={isActive}>
-        <Link
-          href={item.url}
-          target={item.newTab ? "_blank" : undefined}
-          rel={item.newTab ? "noreferrer" : undefined}
-        >
-          <NavLinkIcon item={item} showFallback={showIconFallback} />
-          <span>{item.title}</span>
-        </Link>
-      </SidebarMenuButton>
-      {item.id === "approvals" ? <InterceptPendingBadge /> : <NavItemBadge badge={item.badge} />}
-    </SidebarMenuItem>
+    <nav aria-label={t("Sidebar")} className="flex w-full shrink-0 flex-col gap-1 px-2 pb-2">
+      {items.map((group, index) => (
+        <SidebarGroup key={group.id} className={index === 0 ? "p-0" : "border-t border-sidebar-border/70 p-0 pt-2"}>
+          {group.label && (
+            <SidebarGroupLabel className="h-6 px-2.5 text-[11px] group-data-[collapsible=icon]:hidden">
+              {group.label}
+            </SidebarGroupLabel>
+          )}
+          <SidebarMenu>
+            {group.items.map((item) => {
+              if (item.subItems) {
+                return (
+                  <NavGroupMenu
+                    key={item.id}
+                    item={item}
+                    activeUrl={activeUrl}
+                    pending={pending}
+                    isMobile={isMobile}
+                    onNavigate={closeMobile}
+                  />
+                );
+              }
+              const active = item.url === activeUrl;
+              return (
+                <SidebarMenuItem key={item.id}>
+                  <SidebarMenuButton
+                    asChild
+                    tooltip={item.title}
+                    isActive={active}
+                    aria-disabled={item.disabled}
+                    className="rounded-lg px-2.5 max-md:h-9"
+                  >
+                    <Link
+                      prefetch={false}
+                      href={item.url}
+                      aria-current={active ? "page" : undefined}
+                      target={item.newTab ? "_blank" : undefined}
+                      rel={item.newTab ? "noreferrer" : undefined}
+                      onClick={closeMobile}
+                    >
+                      {item.icon && <item.icon />}
+                      <span className="group-data-[collapsible=icon]:sr-only">{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              );
+            })}
+          </SidebarMenu>
+        </SidebarGroup>
+      ))}
+    </nav>
   );
 }
 
-function NavLinkIcon({ item, showFallback }: NavLinkIconProps) {
-  const Icon = item.icon;
-
-  if (Icon) {
-    return <Icon />;
-  }
-
-  if (showFallback) {
-    return <CollapsedIconFallback title={item.title} />;
-  }
-
-  return null;
-}
-
-function NavDropdownItem({ item, isActive, isSubItemActive }: NavDropdownItemProps) {
-  const Icon = item.icon;
+function NavGroupMenu({
+  item,
+  activeUrl,
+  pending,
+  isMobile,
+  onNavigate,
+}: {
+  item: NavMainParentItem;
+  activeUrl: string;
+  pending: number;
+  isMobile: boolean;
+  onNavigate: () => void;
+}) {
+  const hasApprovals = item.subItems.some((sub) => sub.id === "approvals");
+  const active = item.subItems.some((sub) => sub.url === activeUrl);
 
   return (
     <SidebarMenuItem>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <SidebarMenuButton tooltip={item.title} isActive={isActive} disabled={item.disabled}>
-            {Icon ? <Icon /> : <CollapsedIconFallback title={item.title} />}
-            <span>{item.title}</span>
+          <SidebarMenuButton
+            tooltip={item.title}
+            isActive={active}
+            disabled={item.disabled}
+            className="relative rounded-lg px-2.5 max-md:h-9 data-[state=open]:bg-sidebar-accent"
+          >
+            {item.icon && <item.icon />}
+            <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:sr-only">{item.title}</span>
+            {hasApprovals && pending > 0 && (
+              <>
+                <ApprovalCount count={pending} className="group-data-[collapsible=icon]:sr-only" />
+                <span
+                  aria-hidden="true"
+                  className="absolute end-0.5 top-0.5 hidden size-2 rounded-full bg-amber-500 ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+                />
+              </>
+            )}
+            <ChevronRightIcon aria-hidden="true" className="size-3! opacity-50 group-data-[collapsible=icon]:hidden" />
           </SidebarMenuButton>
         </DropdownMenuTrigger>
-
-        <DropdownMenuContent side="right" align="start" sideOffset={12} className="w-48">
+        <DropdownMenuContent
+          side={isMobile ? "bottom" : "right"}
+          align="start"
+          sideOffset={isMobile ? 4 : 12}
+          className="w-56 max-w-(--radix-dropdown-menu-content-available-width) p-1.5"
+        >
+          <DropdownMenuLabel className="px-2 text-xs text-muted-foreground">{item.title}</DropdownMenuLabel>
           <DropdownMenuGroup>
-            {item.subItems.map((subItem) => {
-              const SubIcon = subItem.icon;
-
+            {item.subItems.map((sub) => {
+              const selected = activeUrl === sub.url;
               return (
-                <DropdownMenuItem key={subItem.id} asChild disabled={subItem.disabled}>
+                <DropdownMenuItem
+                  key={sub.id}
+                  asChild
+                  disabled={sub.disabled}
+                  className="min-h-8 gap-2 rounded-md px-2 aria-[current=page]:bg-accent aria-[current=page]:font-medium"
+                >
                   <Link
-                    href={subItem.url}
-                    target={subItem.newTab ? "_blank" : undefined}
-                    rel={subItem.newTab ? "noreferrer" : undefined}
-                    aria-current={isSubItemActive(subItem.url) ? "page" : undefined}
-                    className="flex items-center gap-2"
+                    prefetch={false}
+                    href={sub.url}
+                    target={sub.newTab ? "_blank" : undefined}
+                    rel={sub.newTab ? "noreferrer" : undefined}
+                    aria-current={selected ? "page" : undefined}
+                    onClick={onNavigate}
                   >
-                    {SubIcon && <SubIcon />}
-                    <span>{subItem.title}</span>
+                    {sub.icon && <sub.icon />}
+                    <span className="min-w-0 flex-1 truncate">{sub.title}</span>
+                    {sub.id === "approvals" && <ApprovalCount count={pending} />}
                   </Link>
                 </DropdownMenuItem>
               );
@@ -255,70 +218,5 @@ function NavDropdownItem({ item, isActive, isSubItemActive }: NavDropdownItemPro
         </DropdownMenuContent>
       </DropdownMenu>
     </SidebarMenuItem>
-  );
-}
-
-function NavCollapsibleItem({ item, isActive, defaultOpen, isSubItemActive }: NavCollapsibleItemProps) {
-  const Icon = item.icon;
-
-  return (
-    <Collapsible asChild defaultOpen={defaultOpen} className="group/collapsible">
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton tooltip={item.title} isActive={isActive} disabled={item.disabled}>
-            {Icon && <Icon />}
-            <span>{item.title}</span>
-            <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-        <NavItemBadge badge={item.badge} />
-
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {item.subItems.map((subItem) => {
-              const SubIcon = subItem.icon;
-
-              return (
-                <SidebarMenuSubItem key={subItem.id}>
-                  <SidebarMenuSubButton
-                    asChild
-                    aria-disabled={subItem.disabled}
-                    isActive={isSubItemActive(subItem.url)}
-                  >
-                    <Link
-                      href={subItem.url}
-                      target={subItem.newTab ? "_blank" : undefined}
-                      rel={subItem.newTab ? "noreferrer" : undefined}
-                    >
-                      {SubIcon && <SubIcon />}
-                      <span>{subItem.title}</span>
-                    </Link>
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>
-              );
-            })}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
-    </Collapsible>
-  );
-}
-
-function NavItemBadge({ badge }: { badge?: NavBadge }) {
-  if (!badge) {
-    return null;
-  }
-
-  return (
-    <SidebarMenuBadge
-      className={cn(
-        "rounded-sm border capitalize",
-        badge === "new" &&
-          "border-green-600 text-green-600 peer-hover/menu-button:text-green-600 peer-data-active/menu-button:text-green-600",
-        badge === "soon" && "border-muted-foreground text-muted-foreground",
-      )}
-    >
-      {t(badge)}
-    </SidebarMenuBadge>
   );
 }

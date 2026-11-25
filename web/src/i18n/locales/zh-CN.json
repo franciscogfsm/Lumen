@@ -1,4 +1,12 @@
 {
+  "Search pages": "搜索页面",
+  "Search pages and sections": "搜索页面和分组",
+  "Quick access": "快速访问",
+  "Navigate": "移动",
+  "Activity records": "活动记录",
+  "Models and tools": "模型与工具",
+  "Approvals and rules": "审批与规则",
+  "Configuration": "配置",
   "Refreshing dashboard…": "正在刷新仪表板…",
   "Some dashboard data is unavailable. Last loaded results are shown where available.": "部分仪表板数据不可用，当前显示可用的上次加载结果。",
   "Last full refresh at {time}": "上次完整刷新时间：{time}",

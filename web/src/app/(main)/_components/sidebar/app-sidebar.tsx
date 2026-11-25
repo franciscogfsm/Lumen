@@ -40,21 +40,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild>
-              <Link prefetch={false} href="/function/tasks">
+            <SidebarMenuButton asChild tooltip={APP_CONFIG.name} className="h-11 px-2.5 group-data-[collapsible=icon]:p-0!">
+              <Link prefetch={false} href="/dashboard" aria-label={APP_CONFIG.name}>
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]">
                   <LumenMark className="size-4.5" />
                 </span>
-                <span className="font-semibold text-base tracking-tight">{APP_CONFIG.name}</span>
+                <span className="text-base font-semibold tracking-tight group-data-[collapsible=icon]:sr-only">{APP_CONFIG.name}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="overflow-x-hidden overflow-y-auto [scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto [&::-webkit-scrollbar]:hidden">
         <NavMain items={sidebarItems} />
-        {/* <NavDocuments items={data.documents} /> */}
-        {/* <NavSecondary items={data.navSecondary} className="mt-auto" /> */}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={currentUser} />
