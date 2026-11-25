@@ -10,16 +10,15 @@ import {
   MessageSquare,
   PaperclipIcon,
   ShieldAlertIcon,
-  Terminal,
   UserIcon,
-  Wrench,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { intlLocale, t } from "@/i18n";
 import { Markdown } from "@/components/markdown";
-import { CheckDraw, CrossDraw, SpinnerArc, ThinkingIndicator } from "@/components/motion";
+import { TerminalGlyph, ToolkitGlyph } from "@/components/icons/glyphs";
+import { CheckDraw, CrossDraw, SpinnerArc, ThinkingIndicator, useTypewriter } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -378,14 +377,10 @@ function ToolBlock({
   const { use, result } = group;
   const rawToolName = use?.tool || result?.tool || "";
   const toolName = rawToolName || "Tool";
-  const ToolIcon = toolName === "Bash" ? Terminal : Wrench;
+  const ToolIcon = toolName.toLowerCase() === "bash" ? TerminalGlyph : ToolkitGlyph;
   const running = !result;
   const ok = !!result && !result.is_error;
-  const statusTone = running
-    ? "text-muted-foreground"
-    : ok
-      ? "text-emerald-600 dark:text-emerald-400"
-      : "text-red-600 dark:text-red-400";
+  const statusTone = running || ok ? "text-muted-foreground" : "text-red-600 dark:text-red-400";
   const rawCmd =
     use && use.summary.startsWith(toolName) ? use.summary.slice(toolName.length).trimStart() : (use?.summary ?? "");
   const cmd = toolInputText(toolName, rawCmd);
@@ -482,6 +477,7 @@ function ToolBlock({
   return (
     <section
       ref={targetRef}
+      data-tool-row
       aria-label={focused ? t("Focused tool call #{seq}", { seq: use?.seq ?? "" }) : undefined}
       className={
         "lumen-enter " + (focused ? "rounded-lg border-2 border-primary bg-primary/5 p-3 text-xs" : "text-xs")
@@ -496,7 +492,7 @@ function ToolBlock({
         <span className="mt-0.5 text-muted-foreground">
           <ChevronRight className={"size-3 transition-transform duration-300 " + (open ? "rotate-90" : "")} />
         </span>
-        <span className="relative mt-0.5 grid size-3.5 shrink-0 place-items-center">
+        <span data-tool-icon className="relative mt-0.5 grid size-3.5 shrink-0 place-items-center">
           <ToolIcon
             className={
               "size-3.5 transition-[color,transform] duration-300 " +
@@ -506,7 +502,7 @@ function ToolBlock({
           {running && <SpinnerArc className="absolute -inset-[3px] size-[calc(100%+6px)] text-foreground/70" />}
         </span>
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
-        <span className="shrink-0 font-medium text-sky-600 dark:text-sky-400">{rawToolName || t("Tool")}</span>
+        <span className="shrink-0 font-medium text-foreground/90">{rawToolName || t("Tool")}</span>
         {cmd && (
           <span className={"min-w-0 flex-1 truncate font-mono " + (running ? "lumen-shimmer" : "text-muted-foreground")}>
             {cmd}
@@ -534,10 +530,12 @@ function MessageBlock({
   group,
   getDetail,
   showWorker,
+  stream = false,
 }: {
   group: Extract<Group, { type: "msg" }>;
   getDetail: (seq: number) => Promise<string>;
   showWorker?: boolean;
+  stream?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [detail, setDetail] = React.useState<string | null>(null);
@@ -548,6 +546,7 @@ function MessageBlock({
   const hasThinking = group.steps.some((s) => s.kind === "thinking");
   const isError = group.steps.some((s) => s.is_error);
   const body = (speak.length ? speak : group.steps).map((s) => s.summary).join("  ") || "…";
+  const { shown: bodyShown, typing } = useTypewriter(body, stream);
   const Icon = isError ? Flag : MessageSquare;
   const tone = isError ? "text-red-600 dark:text-red-400" : "text-foreground";
 
@@ -588,8 +587,8 @@ function MessageBlock({
         </span>
         <Icon className={"mt-0.5 size-3.5 shrink-0 " + tone} />
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
-        <span className={"min-w-0 flex-1 truncate " + tone}>
-          {body}
+        <span className={"min-w-0 flex-1 truncate " + tone + (typing ? " lumen-streaming-inline" : "")}>
+          {bodyShown}
           {hasThinking && <span className="ml-1 text-[10px] text-muted-foreground">· {t("includes thinking")}</span>}
         </span>
       </button>
@@ -658,7 +657,7 @@ function UserRow({ step, intent, getDetail }: { step: Activity; intent?: boolean
   }, [inView, step.seq, getDetail, step.summary, inline]);
   const { text, attachments, targetDerivedHosts } = parseUserBody(full ?? step.summary);
   return (
-    <div ref={ref} className="mt-3 mb-2 flex min-w-0 justify-end gap-2">
+    <div ref={ref} className="lumen-enter mt-3 mb-2 flex min-w-0 justify-end gap-2">
       <div className="flex min-w-0 max-w-[85%] flex-col items-end gap-1.5">
         {targetDerivedHosts && targetDerivedHosts.length > 0 && (
           <span
@@ -700,7 +699,15 @@ function UserRow({ step, intent, getDetail }: { step: Activity; intent?: boolean
 // AnswerBlock renders the agent's FINAL answer (kind="result") in full — never
 // collapsed. The summary is a truncated first line, so the full text is pulled
 // from the detail and shown inline.
-function AnswerBlock({ step, getDetail }: { step: Activity; getDetail: (seq: number) => Promise<string> }) {
+function AnswerBlock({
+  step,
+  getDetail,
+  stream = false,
+}: {
+  step: Activity;
+  getDetail: (seq: number) => Promise<string>;
+  stream?: boolean;
+}) {
   const [ref, inView] = useInView();
   const [full, setFull] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -717,18 +724,21 @@ function AnswerBlock({ step, getDetail }: { step: Activity; getDetail: (seq: num
       live = false;
     };
   }, [inView, step.seq, getDetail, step.summary]);
+  const { shown, typing } = useTypewriter(full ?? step.summary, stream && !step.is_error);
   return (
-    <div ref={ref} className="mb-2 mt-1 flex min-w-0 flex-col gap-1">
+    <div ref={ref} className="lumen-enter mb-2 mt-1 flex min-w-0 flex-col gap-1">
       <div
         className={
           "min-w-0 flex-1 break-words rounded-lg bg-muted px-3 py-2 " +
-          (step.is_error ? "text-sm text-red-600 dark:text-red-400" : "")
+          (step.is_error ? "text-sm text-red-600 dark:text-red-400" : "") +
+          (typing ? " lumen-streaming" : "")
         }
+        aria-busy={typing || undefined}
       >
         {step.is_error ? (
           <span className="whitespace-pre-wrap">{full ?? step.summary}</span>
         ) : (
-          <Markdown text={full ?? step.summary} />
+          <Markdown text={shown} />
         )}
       </div>
       <ActivityTime ts={step.ts} />
@@ -754,6 +764,13 @@ function ExecView({
   focusedSeq?: number;
 }) {
   const showWorker = new Set(activity.map((a) => a.worker)).size > 1;
+  // Steps present when this view (or a newly opened conversation) first rendered are history;
+  // only steps that arrive afterwards get the typing reveal. Not gated on `live`: the final
+  // reply usually lands in the same poll that ends the run.
+  const first = activity[0]?.seq;
+  const [baseline, setBaseline] = React.useState<{ first?: number; seqs: Set<number> }>({ seqs: new Set() });
+  if (baseline.first !== first) setBaseline({ first, seqs: new Set(activity.map((a) => a.seq)) });
+  const fresh = (seq: number) => baseline.first === first && !baseline.seqs.has(seq);
   // default detail fetcher: the task-scoped activity endpoint. The chat page passes
   // its own (conversation-scoped) fetcher instead.
   const getDetail = React.useCallback(
@@ -772,7 +789,7 @@ function ExecView({
         ) : g.type === "user" ? (
           <UserRow key={"u" + g.key} step={g.step} intent={g.intent} getDetail={getDetail} />
         ) : g.type === "answer" ? (
-          <AnswerBlock key={"a" + g.key} step={g.step} getDetail={getDetail} />
+          <AnswerBlock key={"a" + g.key} step={g.step} getDetail={getDetail} stream={fresh(g.step.seq)} />
         ) : g.type === "tool" ? (
           <ToolBlock
             key={"t" + g.key}
@@ -784,7 +801,13 @@ function ExecView({
         ) : g.type === "intercept" ? (
           <InterceptCard key={"ic" + g.key} step={g.step} getDetail={getDetail} />
         ) : (
-          <MessageBlock key={"m" + g.key} group={g} getDetail={getDetail} showWorker={showWorker} />
+          <MessageBlock
+            key={"m" + g.key}
+            group={g}
+            getDetail={getDetail}
+            showWorker={showWorker}
+            stream={fresh(g.key)}
+          />
         ),
       )}
     </div>

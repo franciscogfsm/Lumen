@@ -178,6 +178,157 @@
   animation-timing-function: var(--ease-out-soft) !important;
 }
 
+/* ── AI writing ─────────────────────────────────────────────────────────────
+   A soft caret rides the end of a reply while it is being revealed. The Markdown
+   root is the only child, so the caret goes on its last block (or last list item). */
+@keyframes lumen-caret {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.15;
+  }
+}
+
+.lumen-streaming > div > :is(p, div, blockquote, h1, h2, h3, h4):last-child::after,
+.lumen-streaming > div > :is(ul, ol):last-child > li:last-child::after,
+.lumen-streaming > div > pre:last-child > code::after,
+.lumen-streaming-inline::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.95em;
+  margin-left: 0.2em;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: currentColor;
+  animation: lumen-caret 1.05s var(--ease-in-out-soft) infinite;
+}
+
+/* ── Tool calls: consecutive calls read as one quiet timeline ──────────────── */
+[data-tool-row] + [data-tool-row] [data-tool-icon]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  height: 9px;
+  width: 1px;
+  background: var(--border);
+  transform: translateX(-0.5px);
+}
+
+[data-tool-row] > button [data-tool-icon] svg:first-child {
+  transition:
+    transform 0.3s var(--ease-out-soft),
+    color 0.3s var(--ease-out-soft);
+}
+
+[data-tool-row] > button:hover [data-tool-icon] svg:first-child {
+  transform: scale(1.08);
+}
+
+/* ── Loading: skeletons shimmer instead of blinking ────────────────────────── */
+@keyframes lumen-sheen {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+[data-slot="skeleton"] {
+  animation: lumen-sheen 1.6s linear infinite !important;
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+}
+
+.animate-spin {
+  animation-duration: 0.85s;
+}
+
+/* ── Live dots: a calm radar ping instead of an on/off pulse ───────────────── */
+@keyframes lumen-ping {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+/* The dot stays steady; a copy of it (same color via background: inherit) ripples out. */
+.rounded-full.animate-pulse:is(.size-1, .size-1\.5, .size-2) {
+  position: relative;
+  animation: none;
+}
+.rounded-full.animate-pulse:is(.size-1, .size-1\.5, .size-2)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: lumen-ping 1.8s var(--ease-out-soft) infinite;
+}
+
+/* ── Controls ──────────────────────────────────────────────────────────────── */
+[data-slot="switch-thumb"] {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+[data-slot="checkbox-indicator"] > svg {
+  animation: lumen-pop 0.3s var(--ease-out-soft) both;
+}
+
+[data-slot="progress-indicator"] {
+  transition: transform 0.7s var(--ease-out-soft) !important;
+}
+
+/* Tab panels and newly added table rows settle in. */
+[data-slot="tabs-content"][data-state="active"],
+[data-slot="tabs-content"]:not([hidden]):not([data-state]) {
+  animation: lumen-enter 0.35s var(--ease-out-soft) both;
+}
+
+[data-slot="table-body"] > [data-slot="table-row"] {
+  animation: lumen-enter 0.35s var(--ease-out-soft) both;
+}
+
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(2) {
+  animation-delay: 25ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(3) {
+  animation-delay: 50ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(4) {
+  animation-delay: 75ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(5) {
+  animation-delay: 100ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(6) {
+  animation-delay: 125ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(7) {
+  animation-delay: 150ms;
+}
+[data-slot="table-body"] > [data-slot="table-row"]:nth-child(n + 8) {
+  animation-delay: 175ms;
+}
+
+[data-slot="empty"] {
+  animation: lumen-enter 0.5s var(--ease-out-soft) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lumen-enter,
   .lumen-expand,
@@ -186,7 +337,15 @@
   .lumen-breathe,
   .lumen-draw,
   .lumen-pop,
-  [data-slot="sidebar-inset"] [data-page-root] {
+  [data-slot="sidebar-inset"] [data-page-root],
+  [data-slot="skeleton"],
+  [data-slot="tabs-content"],
+  [data-slot="table-body"] > [data-slot="table-row"],
+  [data-slot="empty"],
+  [data-slot="checkbox-indicator"] > svg,
+  .rounded-full.animate-pulse::after,
+  .lumen-streaming *::after,
+  .lumen-streaming-inline::after {
     animation: none !important;
   }
   .lumen-shimmer {

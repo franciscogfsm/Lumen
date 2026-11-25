@@ -1,5 +1,6 @@
-import type * as React from "react";
+import * as React from "react";
 
+import { revealCut } from "@/lib/reveal";
 import { cn } from "@/lib/utils";
 
 type SvgProps = React.SVGProps<SVGSVGElement>;
@@ -65,4 +66,33 @@ export function ThinkingIndicator({ label, className }: { label: string; classNa
       <span className="lumen-shimmer font-medium">{label}</span>
     </div>
   );
+}
+
+// useTypewriter reveals `text` word by word when `enabled` (a reply that just arrived live).
+// It finishes in ~1.4s however long the text is, never slower than ~45 chars/s, and
+// resumes from where it was if the text grows (e.g. the full reply replaces a preview).
+export function useTypewriter(text: string, enabled: boolean): { shown: string; typing: boolean } {
+  const [end, setEnd] = React.useState(() => (enabled ? 0 : text.length));
+  const pos = React.useRef(end);
+  React.useEffect(() => {
+    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!enabled || reduce || pos.current >= text.length) {
+      pos.current = text.length;
+      setEnd(text.length);
+      return;
+    }
+    const rate = Math.max(45, (text.length - pos.current) / 1.4);
+    let last = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      pos.current = Math.min(text.length, pos.current + (rate * (now - last)) / 1000);
+      last = now;
+      setEnd(revealCut(text, pos.current));
+      if (pos.current < text.length) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [text, enabled]);
+  const shown = end >= text.length ? text : text.slice(0, end);
+  return { shown, typing: shown.length < text.length };
 }
