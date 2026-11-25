@@ -191,9 +191,12 @@ value: glass
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  :root[data-theme-preset="glass"] {
+  /* .dark selector needed: it outranks the plain :root override in dark mode. */
+  :root[data-theme-preset="glass"],
+  .dark:root[data-theme-preset="glass"] {
     --card: var(--background);
     --sidebar: var(--background);
+    --popover: var(--background);
   }
 }
 

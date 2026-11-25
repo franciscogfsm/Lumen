@@ -196,7 +196,7 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // send the cookie.
 // mockReport returns a canned Markdown report for the demo.
 function mockReport(_task?: string): string {
-  return `# ARTEX Penetration Test Report — Acme Corp
+  return `# Lumen Penetration Test Report — Acme Corp
 
 ## Overview
 - Scope: acme.com (incl. www / admin / api / shop / vpn subdomains)
@@ -958,7 +958,7 @@ export const api = {
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objectUrl;
-    a.download = "artex-traffic.har";
+    a.download = "lumen-traffic.har";
     document.body.appendChild(a);
     a.click();
     a.remove();

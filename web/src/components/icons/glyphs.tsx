@@ -8,6 +8,7 @@ const solid = { fill: "currentColor", stroke: "none" } as const;
 
 function glyph(name: string, body: React.ReactNode): GlyphIcon {
   const Glyph = (props: React.SVGProps<SVGSVGElement>) => (
+    // biome-ignore lint/a11y/noSvgWithoutTitle: decorative unless the caller passes aria-label (then it is named)
     <svg
       viewBox="0 0 24 24"
       width={24}
@@ -17,7 +18,7 @@ function glyph(name: string, body: React.ReactNode): GlyphIcon {
       strokeWidth={1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
+      aria-hidden={props["aria-label"] ? undefined : true}
       {...props}
     >
       {body}

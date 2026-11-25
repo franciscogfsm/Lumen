@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { intlLocale, t } from "@/i18n";
 import { Markdown } from "@/components/markdown";
+import { CheckDraw, CrossDraw, SpinnerArc, ThinkingIndicator } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -389,7 +390,19 @@ function ToolBlock({
     use && use.summary.startsWith(toolName) ? use.summary.slice(toolName.length).trimStart() : (use?.summary ?? "");
   const cmd = toolInputText(toolName, rawCmd);
   // status only — the full result lives behind the expand ([Output]), not previewed inline
-  const statusText = running ? t("Running…") : ok ? "✓" : t("✕ Failed");
+  const statusText = running ? (
+    <span className="lumen-shimmer">{t("Running…")}</span>
+  ) : ok ? (
+    <>
+      <CheckDraw />
+      <span className="sr-only">✓</span>
+    </>
+  ) : (
+    <span className="inline-flex items-center gap-1">
+      <CrossDraw />
+      {t("Failed")}
+    </span>
+  );
 
   // key over the seqs we'd load; changes when the result (or command) arrives.
   const detailKey = `${use?.seq ?? ""}:${result?.seq ?? ""}`;
@@ -470,17 +483,36 @@ function ToolBlock({
     <section
       ref={targetRef}
       aria-label={focused ? t("Focused tool call #{seq}", { seq: use?.seq ?? "" }) : undefined}
-      className={focused ? "rounded-lg border-2 border-primary bg-primary/5 p-3 text-xs" : "text-xs"}
+      className={
+        "lumen-enter " + (focused ? "rounded-lg border-2 border-primary bg-primary/5 p-3 text-xs" : "text-xs")
+      }
     >
-      <button type="button" onClick={toggle} className="flex w-full items-start gap-2 py-1 text-left hover:bg-muted/40">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="group/row flex w-full items-start gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
+      >
         <span className="mt-0.5 text-muted-foreground">
-          {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+          <ChevronRight className={"size-3 transition-transform duration-300 " + (open ? "rotate-90" : "")} />
         </span>
-        <ToolIcon className={"mt-0.5 size-3.5 shrink-0 " + (running ? "text-sky-600 dark:text-sky-400" : statusTone)} />
+        <span className="relative mt-0.5 grid size-3.5 shrink-0 place-items-center">
+          <ToolIcon
+            className={
+              "size-3.5 transition-[color,transform] duration-300 " +
+              (running ? "scale-[0.72] text-foreground" : statusTone)
+            }
+          />
+          {running && <SpinnerArc className="absolute -inset-[3px] size-[calc(100%+6px)] text-foreground/70" />}
+        </span>
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
         <span className="shrink-0 font-medium text-sky-600 dark:text-sky-400">{rawToolName || t("Tool")}</span>
-        {cmd && <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{cmd}</span>}
-        <span className={"ml-auto shrink-0 font-medium " + statusTone}>{statusText}</span>
+        {cmd && (
+          <span className={"min-w-0 flex-1 truncate font-mono " + (running ? "lumen-shimmer" : "text-muted-foreground")}>
+            {cmd}
+          </span>
+        )}
+        <span className={"ml-auto flex shrink-0 items-center font-medium " + statusTone}>{statusText}</span>
       </button>
       {open && detail?.bashExit127 && (
         <p className="ml-7 mb-1 text-muted-foreground" role="status">
@@ -488,7 +520,7 @@ function ToolBlock({
         </p>
       )}
       {open && (
-        <pre className="ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
+        <pre className="lumen-expand ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
           {detail?.text ?? t("Loading…")}
         </pre>
       )}
@@ -544,10 +576,15 @@ function MessageBlock({
   }
 
   return (
-    <div className="text-xs">
-      <button type="button" onClick={toggle} className="flex w-full items-start gap-2 py-1 text-left hover:bg-muted/40">
+    <div className="lumen-enter text-xs">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
+      >
         <span className="mt-0.5 text-muted-foreground">
-          {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+          <ChevronRight className={"size-3 transition-transform duration-300 " + (open ? "rotate-90" : "")} />
         </span>
         <Icon className={"mt-0.5 size-3.5 shrink-0 " + tone} />
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
@@ -557,7 +594,7 @@ function MessageBlock({
         </span>
       </button>
       {open && (
-        <pre className="ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
+        <pre className="lumen-expand ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
           {detail ?? t("Loading…")}
         </pre>
       )}
@@ -788,14 +825,7 @@ export function Transcript({
     <div ref={transcriptRef} className="flex flex-col gap-1" style={focusPadding ? { paddingBlock: focusPadding } : undefined}>
       <ExecView activity={activity} taskId={taskId} chat={chat} fetchDetail={fetchDetail} focusedSeq={focusedSeq} />
       {live && (
-        <div className="flex items-center gap-2 pl-2 pt-1 text-xs text-muted-foreground">
-          <span className="flex gap-1">
-            <span className="size-1.5 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.3s]" />
-            <span className="size-1.5 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.15s]" />
-            <span className="size-1.5 animate-bounce rounded-full bg-blue-500" />
-          </span>
-          {t("Live streaming…")}
-        </div>
+        <ThinkingIndicator label={`${t("Thinking")}…`} className="pl-2 pt-1" />
       )}
     </div>
   );
