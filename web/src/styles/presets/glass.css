@@ -209,12 +209,11 @@ value: glass
   content: "";
   position: absolute;
   left: 3px;
-  top: 50%;
+  top: calc(50% - 6px); /* not translateY: the pop-in animation owns transform */
   width: 2px;
   height: 12px;
   border-radius: 999px;
   background: var(--foreground);
-  transform: translateY(-50%);
   animation: lumen-pop 0.3s var(--ease-out-soft) both;
 }
 :root[data-theme-preset="glass"] [data-collapsible="icon"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
