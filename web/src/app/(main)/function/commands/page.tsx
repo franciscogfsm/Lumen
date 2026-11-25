@@ -336,7 +336,11 @@ export default function CommandsPage() {
       </Dialog>
 
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-        <SheetContent className="w-full! max-w-none! gap-0 p-0 sm:w-[46rem]! sm:max-w-[46rem]!">
+        <SheetContent
+          className="w-full! max-w-none! gap-0 p-0 sm:w-[46rem]! sm:max-w-[46rem]!"
+          // Keep focus on the panel itself on open, so the first Copy button doesn't start out ringed.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
           {selected && (
             <>
               <SheetHeader className="gap-1 px-6 pt-6 pb-4">
@@ -367,7 +371,7 @@ export default function CommandsPage() {
                   </span>
                 </div>
               </SheetHeader>
-              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-1 pb-6">
                 <section className="lumen-enter flex min-w-0 flex-col gap-2">
                   <div className="flex items-center justify-between">
                     <h3 className="font-medium text-muted-foreground text-xs">{t("Input")}</h3>

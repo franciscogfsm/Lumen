@@ -87,11 +87,11 @@ export function MainContent({ children }: { children: ReactNode }) {
       {updateBanner}
       <header
         className={cn(
-          "shrink-0 px-3 pt-3 md:px-6",
+          "lumen-topbar-wrap shrink-0 px-3 pt-3 md:px-6",
           "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-40",
         )}
       >
-        <div className="flex min-h-14 items-center gap-1.5 rounded-full border border-border/80 bg-card/90 px-2 shadow-sm shadow-black/5 backdrop-blur-xl sm:gap-3 lg:grid lg:grid-cols-[minmax(8rem,1fr)_minmax(0,27rem)_minmax(8rem,1fr)] lg:px-3">
+        <div className="lumen-topbar flex min-h-14 items-center gap-1.5 rounded-full border border-border/80 bg-card/90 px-2 shadow-sm shadow-black/5 backdrop-blur-xl sm:gap-3 lg:grid lg:grid-cols-[minmax(8rem,1fr)_minmax(0,27rem)_minmax(8rem,1fr)] lg:px-3">
           <div className="flex shrink-0 items-center">
             <SidebarTrigger className="size-9 rounded-full border border-border/60 bg-background/55" />
           </div>
