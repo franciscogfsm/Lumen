@@ -21,6 +21,7 @@ import { AgentGlyph, TerminalGlyph, ToolkitGlyph } from "@/components/icons/glyp
 import { CheckDraw, CrossDraw, SpinnerArc, ThinkingIndicator, useTypewriter } from "@/components/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ApprovalDetail } from "@/components/approval-records";
 import { reportsBashExit127 } from "@/lib/bash-exit-status";
@@ -369,8 +370,13 @@ function ToolBlock({
   focused?: boolean;
 }) {
   const [open, setOpen] = React.useState(focused);
+  // hover/focus starts the fetch so the detail is usually ready before the click
+  const [primed, setPrimed] = React.useState(false);
   const targetRef = React.useRef<HTMLElement>(null);
-  const [detail, setDetail] = React.useState<{ text: string; bashExit127: boolean } | null>(null);
+  const [detail, setDetail] = React.useState<{
+    sections: { label: string; text: string; error: boolean }[];
+    bashExit127: boolean;
+  } | null>(null);
   // what we last loaded, keyed by the underlying step seqs. When the tool result
   // arrives after we expanded mid-run (command only), this key changes and the
   // effect below re-fetches — so the output shows up instead of being cached out.
@@ -403,11 +409,11 @@ function ToolBlock({
   // key over the seqs we'd load; changes when the result (or command) arrives.
   const detailKey = `${use?.seq ?? ""}:${result?.seq ?? ""}`;
   React.useEffect(() => {
-    if (!open || loadedKey.current === detailKey) return;
+    if (!(open || primed) || loadedKey.current === detailKey) return;
     let live = true;
     const segs: { label: string; seq: number; command: boolean }[] = [];
     if (use) segs.push({ label: t("Command"), seq: use.seq, command: true });
-    if (result) segs.push({ label: t("Output") + (result.is_error ? " ✕" : " ✓"), seq: result.seq, command: false });
+    if (result) segs.push({ label: t("Output"), seq: result.seq, command: false });
     void Promise.all(
       segs.map((x) =>
         getDetail(x.seq)
@@ -418,9 +424,11 @@ function ToolBlock({
       if (!live) return;
       const resultText = result ? parts[parts.length - 1] : undefined;
       setDetail({
-        text: segs
-          .map((x, i) => `[${x.label}]\n${x.command ? toolInputText(toolName, parts[i]) : parts[i]}`)
-          .join("\n\n"),
+        sections: segs.map((x, i) => ({
+          label: x.label,
+          text: x.command ? toolInputText(toolName, parts[i]) : parts[i],
+          error: !x.command && !!result?.is_error,
+        })),
         bashExit127:
           toolName === "Bash" &&
           result?.is_error === true &&
@@ -432,7 +440,7 @@ function ToolBlock({
     return () => {
       live = false;
     };
-  }, [open, detailKey, use, result, getDetail, toolName]);
+  }, [open, primed, detailKey, use, result, getDetail, toolName]);
 
   const scrolledRef = React.useRef(false);
   React.useEffect(() => {
@@ -487,6 +495,8 @@ function ToolBlock({
       <button
         type="button"
         onClick={toggle}
+        onPointerEnter={() => setPrimed(true)}
+        onFocus={() => setPrimed(true)}
         aria-expanded={open}
         className="group/row flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
       >
@@ -516,12 +526,62 @@ function ToolBlock({
           {t("Bash reported exit code 127. Check whether the command or its interpreter is available in this runtime.")}
         </p>
       )}
-      {open && (
-        <pre className="lumen-expand ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
-          {detail?.text ?? t("Loading…")}
-        </pre>
-      )}
+      {open && <DetailSections sections={detail?.sections} />}
     </section>
+  );
+}
+
+type DetailSection = { label: string; text: string; error?: boolean; style?: "code" | "thinking" | "prose" };
+
+// Expanded body of a transcript row: one labelled block per section, staggered in.
+function DetailSections({ sections }: { sections?: DetailSection[] }) {
+  return (
+    <div className="lumen-expand ml-7 mb-2 mt-1 flex flex-col gap-2.5">
+      {sections ? (
+        sections.map((s, i) => (
+          <div
+            key={`${s.label}-${i}`}
+            className="lumen-expand min-w-0"
+            style={{ animationDelay: `${i * 60}ms` }}
+          >
+            <div
+              className={
+                "mb-1 px-0.5 text-[10px] font-medium uppercase tracking-wider " +
+                (s.error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")
+              }
+            >
+              {s.label}
+            </div>
+            {(s.style ?? "code") === "code" ? (
+              <pre
+                className={
+                  "max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-muted/50 px-3 py-2 font-mono text-[11px] leading-relaxed " +
+                  (s.error ? "border-red-500/30" : "border-border/60")
+                }
+              >
+                {s.text}
+              </pre>
+            ) : (
+              <p
+                className={
+                  "max-h-72 overflow-auto whitespace-pre-wrap wrap-anywhere text-xs leading-relaxed " +
+                  (s.style === "thinking"
+                    ? "border-l-2 border-border pl-3 text-muted-foreground"
+                    : "rounded-lg bg-muted/40 px-3 py-2 text-foreground/90")
+                }
+              >
+                {s.text}
+              </p>
+            )}
+          </div>
+        ))
+      ) : (
+        <div role="status" aria-label={t("Loading…")} className="flex flex-col gap-1.5">
+          <Skeleton className="h-2.5 w-16" />
+          <Skeleton className="h-9 w-full rounded-lg" />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -539,7 +599,8 @@ function MessageBlock({
   stream?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
-  const [detail, setDetail] = React.useState<string | null>(null);
+  const [primed, setPrimed] = React.useState(false);
+  const [detail, setDetail] = React.useState<DetailSection[] | null>(null);
   // like ToolBlock: keyed by the group's step seqs so streamed steps arriving
   // after an early expand re-fetch instead of being cached out.
   const loadedKey = React.useRef<string | null>(null);
@@ -553,7 +614,7 @@ function MessageBlock({
 
   const detailKey = group.steps.map((s) => s.seq).join(",");
   React.useEffect(() => {
-    if (!open || loadedKey.current === detailKey) return;
+    if (!(open || primed) || loadedKey.current === detailKey) return;
     let live = true;
     void Promise.all(
       group.steps.map((s) =>
@@ -563,13 +624,20 @@ function MessageBlock({
       ),
     ).then((parts) => {
       if (!live) return;
-      setDetail(group.steps.map((s, i) => `[${kindLabel(s.kind)}]\n${parts[i]}`).join("\n\n"));
+      setDetail(
+        group.steps.map((s, i) => ({
+          label: kindLabel(s.kind),
+          text: parts[i],
+          error: s.is_error,
+          style: s.kind === "thinking" ? "thinking" : "prose",
+        })),
+      );
       loadedKey.current = detailKey;
     });
     return () => {
       live = false;
     };
-  }, [open, detailKey, group.steps, getDetail]);
+  }, [open, primed, detailKey, group.steps, getDetail]);
 
   function toggle() {
     setOpen((o) => !o);
@@ -580,6 +648,8 @@ function MessageBlock({
       <button
         type="button"
         onClick={toggle}
+        onPointerEnter={() => setPrimed(true)}
+        onFocus={() => setPrimed(true)}
         aria-expanded={open}
         className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors duration-200 hover:bg-muted/50"
       >
@@ -593,11 +663,7 @@ function MessageBlock({
           {hasThinking && <span className="ml-1 text-[10px] text-muted-foreground">· {t("includes thinking")}</span>}
         </span>
       </button>
-      {open && (
-        <pre className="lumen-expand ml-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
-          {detail ?? t("Loading…")}
-        </pre>
-      )}
+      {open && <DetailSections sections={detail ?? undefined} />}
     </div>
   );
 }

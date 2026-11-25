@@ -60,43 +60,43 @@ value: glass
 }
 
 .dark:root[data-theme-preset="glass"] {
-  --background: #050506;
+  --background: #0b0b0e;
   --foreground: #ededf0;
-  --card: rgb(255 255 255 / 0.035);
+  --card: rgb(255 255 255 / 0.05);
   --card-foreground: var(--foreground);
-  --popover: rgb(22 22 26 / 0.72);
+  --popover: rgb(26 26 31 / 0.82);
   --popover-foreground: var(--foreground);
   --primary: #f4f4f6;
   --primary-foreground: #0a0a0b;
   --secondary: rgb(255 255 255 / 0.06);
   --secondary-foreground: #ededf0;
   --muted: rgb(255 255 255 / 0.05);
-  --muted-foreground: #8b8b96;
+  --muted-foreground: #9d9da8;
   --accent: rgb(255 255 255 / 0.07);
   --accent-foreground: #ffffff;
   --destructive: #ff5c6c;
-  --border: rgb(255 255 255 / 0.075);
-  --input: rgb(255 255 255 / 0.1);
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.13);
   --ring: rgb(255 255 255 / 0.4);
   --chart-1: #f4f4f6;
   --chart-2: #b4b4bd;
   --chart-3: #7d7d88;
   --chart-4: #52525a;
   --chart-5: #34343a;
-  --sidebar: rgb(255 255 255 / 0.03);
+  --sidebar: rgb(255 255 255 / 0.045);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: rgb(255 255 255 / 0.07);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgb(255 255 255 / 0.07);
+  --sidebar-border: rgb(255 255 255 / 0.09);
   --sidebar-ring: var(--ring);
 
-  --glass-edge: rgb(255 255 255 / 0.09);
+  --glass-edge: rgb(255 255 255 / 0.12);
   --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.02), 0 12px 40px -16px rgb(0 0 0 / 0.7);
-  --glass-ambient-1: rgb(120 130 255 / 0.1);
+  --glass-ambient-1: rgb(120 130 255 / 0.14);
   --glass-ambient-2: rgb(255 255 255 / 0.045);
-  --glass-ambient-3: rgb(90 200 255 / 0.06);
+  --glass-ambient-3: rgb(90 200 255 / 0.08);
   --shadow-lg: 0 24px 64px -24px rgb(0 0 0 / 0.8);
   --shadow-xl: 0 24px 64px -24px rgb(0 0 0 / 0.8);
   --shadow-2xl: 0 32px 80px -24px rgb(0 0 0 / 0.85);
@@ -140,6 +140,13 @@ value: glass
   box-shadow:
     inset 0 1px 0 0 var(--glass-edge),
     var(--glass-shadow);
+}
+
+/* A table inside a card is already frosted by the card; its own shadow drew a stray line under the last row. */
+:root[data-theme-preset="glass"] [data-slot="card"] [data-slot="table-container"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 /* Overlay content needs more body than in-page cards to stay readable. */

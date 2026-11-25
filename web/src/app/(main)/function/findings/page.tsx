@@ -1013,22 +1013,25 @@ export default function FindingsPage() {
         </Tabs>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+        <Card className="grid grid-cols-2 gap-0 py-0 sm:grid-cols-4 xl:grid-cols-8">
           {statCards.map((stat) => {
             const StatIcon = stat.icon;
             return (
-              <Card key={stat.label} className="min-w-0 gap-1 py-3">
-                <CardHeader className="px-3">
-                  <CardDescription>{stat.label}</CardDescription>
-                  <CardTitle className={cn("flex items-center gap-2 text-2xl tabular-nums", stat.tone)}>
-                    <StatIcon className="size-5" aria-hidden="true" />
-                    {stat.value}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
+              <div
+                key={stat.label}
+                className="min-w-0 border-border/60 px-4 py-3.5 xl:border-l xl:first:border-l-0 xl:[&:nth-child(5)]:border-l-border"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <StatIcon className={cn("size-3.5", stat.tone)} aria-hidden="true" />
+                  <span className="truncate">{stat.label}</span>
+                </div>
+                <div className={cn("mt-1.5 text-2xl font-semibold leading-none tabular-nums", stat.tone)}>
+                  {stat.value}
+                </div>
+              </div>
             );
           })}
-        </div>
+        </Card>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <InputGroup className="w-full sm:w-72">

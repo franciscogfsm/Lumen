@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { LayoutControls } from "./sidebar/layout-controls";
 import { SearchDialog } from "./sidebar/search-dialog";
+import { SpendChip } from "./spend-chip";
 import { ThemeSwitcher } from "./sidebar/theme-switcher";
 
 // Task detail pages stay as-is: they bring their own header/Tabs and padding, so no extra global header or padding is stacked here.
@@ -91,6 +92,7 @@ export function MainContent({ children }: { children: ReactNode }) {
           <SearchDialog />
         </div>
         <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1.5 sm:gap-2">
+          <SpendChip className="hidden border-border/70 bg-background shadow-sm sm:flex" />
           <LayoutControls className="size-10 border-border/70 bg-background shadow-sm" />
           <ThemeSwitcher className="size-10 border-border/70 bg-background shadow-sm" />
         </div>

@@ -433,6 +433,8 @@ export const api = {
   taskCoverageGraph: (id: string) => get<CoverageGraphData>(`/tasks/${id}/coverage-graph`),
   // Global llm_usage aggregate (the dashboard's new token view): totals per profile + daily buckets.
   usageStats: (days = 365) => get<UsageStats>(`/tokens/usage?days=${days}`),
+  // Real billed spend (USD) fetched from the provider; supported=false when no profile can report it.
+  llmSpend: () => get<{ supported: boolean; today?: number; month?: number; session?: number }>("/llm/spend"),
   // ---- Goal management (overview) ----
   // All goals of this task (text/vulnclass/state).
   taskGoals: (id: string) =>

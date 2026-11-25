@@ -2753,5 +2753,9 @@
   "Hashes": "哈希",
   "Masked (HMAC)": "已脱敏 (HMAC)",
   "Resulting request": "结果请求",
-  "Resulting response": "结果响应"
+  "Resulting response": "结果响应",
+  "{amount} today": "今日 {amount}",
+  "Since Lumen started": "自 Lumen 启动以来",
+  "Today (UTC)": "今日（UTC）",
+  "This month": "本月"
 }

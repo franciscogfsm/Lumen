@@ -344,8 +344,7 @@ function LLMProfileRow({
             <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-1">
-          <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">{t("Select an LLM profile")}</p>
+        <PopoverContent side="top" align="start" className="w-64 p-1">
           {/* default option */}
           <button
             type="button"
@@ -461,7 +460,7 @@ function DraftChat({
       >
         <SelectValue placeholder={t("Select an agent…")} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent position="popper" side="top" align="start">
         <SelectGroup>
           {agents.map((a) => (
             <SelectItem key={a.key} value={a.key}>

@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import { SidebarOpenTrigger } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
@@ -47,6 +47,14 @@ const FINDING_STATUSES: FindingStatus[] = [
   "duplicate",
   "risk_accepted",
 ];
+
+// Header icon tile tinted by severity.
+const SEVERITY_TILE: Record<string, string> = {
+  critical: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+  high: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
+  medium: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+  low: "bg-slate-500/12 text-slate-600 dark:text-slate-300",
+};
 
 function fmtTime(ts: string) {
   return new Date(ts).toLocaleString(intlLocale);
@@ -153,32 +161,48 @@ function FindingDetailInner({ id, contextTaskId }: { id: string; contextTaskId: 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
       {/* Sticky header */}
-      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6">
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="flex flex-col gap-3 px-4 pt-3 pb-2 lg:px-6">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SidebarOpenTrigger className="-ml-1 rounded-full" />
-          <Button asChild variant="ghost" size="icon" className="size-7">
-            <Link href="/function/findings">
+          <Button asChild variant="outline" size="icon" className="size-7 rounded-full">
+            <Link href="/function/findings" aria-label={t("Back to findings")}>
               <ArrowLeftIcon />
             </Link>
           </Button>
-          <ShieldAlertIcon className="size-4 text-muted-foreground" />
-          <h1 className="max-w-md truncate text-sm font-semibold" title={title}>
+          <Link href="/function/findings" className="hover:text-foreground">
+            {t("Findings")}
+          </Link>
+          <span aria-hidden>/</span>
+          <code className="font-mono">#{finding.id}</code>
+        </div>
+        <div className="flex items-start gap-3">
+          <span
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-xl",
+              SEVERITY_TILE[finding.severity] ?? "bg-muted text-muted-foreground",
+            )}
+          >
+            <ShieldAlertIcon className="size-5" />
+          </span>
+          <h1 className="line-clamp-2 min-w-0 pt-1.5 text-xl font-semibold leading-tight tracking-tight" title={title}>
             {title}
           </h1>
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">#{finding.id}</code>
-          <Separator orientation="vertical" className="mx-1 h-4" />
-          <StatusBadge domain="severity" value={finding.severity} dot />
-          <StatusBadge domain="finding" value={finding.status} dot />
-          <ReportStateBadge state={finding.report_state} />
-          <VerificationBadge finding={finding} />
-          {finding.inherited && finding.source_task_id && (
-            <Badge variant="outline">{t("Source task #{id} · read-only", { id: finding.source_task_id })}</Badge>
-          )}
         </div>
-        <TabsList>
-          <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
-          <TabsTrigger value="lineage">{t("Exploration graph")}</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge domain="severity" value={finding.severity} dot />
+            <StatusBadge domain="finding" value={finding.status} dot />
+            <ReportStateBadge state={finding.report_state} />
+            <VerificationBadge finding={finding} />
+            {finding.inherited && finding.source_task_id && (
+              <Badge variant="outline">{t("Source task #{id} · read-only", { id: finding.source_task_id })}</Badge>
+            )}
+          </div>
+          <TabsList>
+            <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
+            <TabsTrigger value="lineage">{t("Exploration graph")}</TabsTrigger>
+          </TabsList>
+        </div>
       </header>
 
       {/* Tab content */}

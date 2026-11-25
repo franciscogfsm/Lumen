@@ -12,7 +12,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
@@ -97,7 +96,7 @@ export function FindingRetestPanel({
           </Button>
         ) : null}
         {!running && !readOnly ? (
-          <Button size="sm" onClick={() => setOpen(true)} disabled={items === null || !!error}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)} disabled={items === null || !!error}>
             <RotateCcwIcon data-icon="inline-start" />
             {t("Start retest")}
           </Button>
@@ -116,12 +115,15 @@ export function FindingRetestPanel({
         ) : null}
         {!error && items === null ? <Skeleton className="h-16 w-full" /> : null}
         {!error && items?.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{t("No retest records")}</EmptyTitle>
-              <EmptyDescription>{t("Once the fix is deployed, start a retest to compare new and old evidence.")}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <div className="flex items-center gap-3 rounded-xl border border-dashed px-4 py-3">
+            <RotateCcwIcon className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{t("No retest records")}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("Once the fix is deployed, start a retest to compare new and old evidence.")}
+              </p>
+            </div>
+          </div>
         ) : null}
         {!error && items
           ? items.map((item) => (

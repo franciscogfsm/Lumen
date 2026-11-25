@@ -182,9 +182,9 @@ function MatchCell({ row, showReason = true }: { row: InterceptApprovalRow; show
   return (
     <div className="flex min-w-0 flex-col gap-1">
       {source(row) === "model" ? (
-        <Badge variant="outline">
+        <Badge variant="outline" className="max-w-full">
           <AgentGlyph />
-          {t("Model decision")}
+          <span className="truncate">{t("Model decision")}</span>
         </Badge>
       ) : (
         <span className="truncate">{row.rule_name || t("Rule not recorded or deleted")}</span>
@@ -742,7 +742,7 @@ function ApprovalTable({
           <TableHead className="hidden w-14 sm:table-cell">#</TableHead>
           <TableHead className="w-28">{t("Tool")}</TableHead>
           <TableHead className="hidden md:table-cell">{t("Source")}</TableHead>
-          <TableHead className="hidden lg:table-cell">{t("Matched rule")}</TableHead>
+          <TableHead className="hidden w-48 lg:table-cell">{t("Matched rule")}</TableHead>
           <TableHead className="hidden xl:table-cell">{t("Arguments")}</TableHead>
           <TableHead className="w-36">{t("Status")}</TableHead>
           <TableHead className="hidden w-24 lg:table-cell">{t("Decided by")}</TableHead>

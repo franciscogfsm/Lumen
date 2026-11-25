@@ -1556,6 +1556,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { ok: true };
   }
 
+  if (path === "/llm/spend") return { supported: true, today: 0.42, month: 6.18, session: 0.17 };
+
   // ── Global llm_usage aggregation (new dashboard view, demo) ──
   if (path === "/tokens/usage")
     return {

@@ -156,13 +156,13 @@ export function RemediationPanel({
   }
 
   return (
-    <Card className="gap-4 overflow-hidden py-0">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b bg-primary/5 py-4">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <ClipboardCheckIcon className="size-5 text-primary" aria-hidden="true" />
+    <Card className="gap-4">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <ClipboardCheckIcon className="size-4 text-muted-foreground" aria-hidden="true" />
           {t("Remediation review")}
         </CardTitle>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="ghost" disabled={loading || saving} onClick={() => void load()} aria-label={t("Refresh")}>
             <RotateCwIcon />
           </Button>
@@ -171,21 +171,21 @@ export function RemediationPanel({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-4 pb-5">
+      <CardContent className="grid gap-4">
         {!data && loading && <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>}
         {loadError && <p role="status" className="text-sm text-muted-foreground">{t("Failed to load results.")}</p>}
         {data && (
           <>
-            <dl className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+            <dl className="grid overflow-hidden rounded-xl bg-muted/50 sm:grid-cols-3 sm:divide-x divide-border/60">
+              <div className="px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{t("Remediation stage")}</dt>
                 <dd className="mt-1 text-sm font-medium">{latest ? STAGES[latest.stage]() : t("Open")}</dd>
               </div>
-              <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+              <div className="px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{t("Remediation owner")}</dt>
                 <dd className="mt-1 break-words text-sm font-medium">{latest?.owner ?? "—"}</dd>
               </div>
-              <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+              <div className="px-4 py-3">
                 <dt className="text-xs text-muted-foreground">{t("Evidence references")}</dt>
                 <dd className="mt-1 text-sm font-medium">
                   <a href="#finding-linked-evidence" className="hover:underline">{data.evidence.length}</a>
@@ -252,7 +252,7 @@ export function RemediationPanel({
                 </div>
               </form>
             ) : !finding.inherited && (
-              <div><Button size="sm" onClick={startEditing} disabled={loading || loadError}>{t("Record checkpoint")}</Button></div>
+              <div><Button size="sm" variant="outline" onClick={startEditing} disabled={loading || loadError}>{t("Record checkpoint")}</Button></div>
             )}
             {data.history.length > 0 && (
               <div>

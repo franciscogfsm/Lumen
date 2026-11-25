@@ -2753,5 +2753,9 @@
   "Hashes": "Özetler",
   "Masked (HMAC)": "Maskeli (HMAC)",
   "Resulting request": "Ortaya çıkan istek",
-  "Resulting response": "Ortaya çıkan yanıt"
+  "Resulting response": "Ortaya çıkan yanıt",
+  "{amount} today": "Bugün {amount}",
+  "Since Lumen started": "Lumen başlatıldığından beri",
+  "Today (UTC)": "Bugün (UTC)",
+  "This month": "Bu ay"
 }
