@@ -341,52 +341,6 @@
   animation: lumen-enter 0.5s var(--ease-out-soft) both;
 }
 
-/* ── Pinned top bar ──────────────────────────────────────────────────────────
-   Content fades out under the bar instead of being cut off, and the bar lifts as the
-   page scrolls (scroll-driven; browsers without it just keep the resting look). */
-.lumen-topbar-wrap::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 -1.25rem;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    var(--background) 0%,
-    color-mix(in srgb, var(--background) 70%, transparent) 55%,
-    transparent 100%
-  );
-  opacity: 0;
-}
-
-@keyframes lumen-bar-lift {
-  to {
-    box-shadow:
-      inset 0 1px 0 var(--glass-edge, transparent),
-      0 10px 30px -12px rgb(0 0 0 / 0.28);
-    border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
-  }
-}
-
-@keyframes lumen-fade-in {
-  to {
-    opacity: 1;
-  }
-}
-
-@supports (animation-timeline: scroll()) {
-  .lumen-topbar {
-    animation: lumen-bar-lift linear both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 64px;
-  }
-  .lumen-topbar-wrap::before {
-    animation: lumen-fade-in linear both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 48px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .lumen-enter,
   .lumen-expand,

@@ -277,6 +277,21 @@ function SidebarTrigger({
   )
 }
 
+function SidebarOpenTrigger({ className, ...props }: React.ComponentProps<typeof SidebarTrigger>) {
+  const { state } = useSidebar()
+
+  return (
+    <SidebarTrigger
+      className={cn(
+        "shrink-0 md:hidden",
+        state === "collapsed" && "[html[data-sidebar-collapsible=offcanvas]_&]:md:inline-flex",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
   const { toggleSidebar } = useSidebar()
 
@@ -695,6 +710,7 @@ export {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarOpenTrigger,
   SidebarProvider,
   SidebarRail,
   SidebarSeparator,

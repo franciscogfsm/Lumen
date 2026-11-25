@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <title>Lumen</title>
+  <circle cx="48" cy="48" r="46" fill="#0b0b0d" stroke="#37373b" />
+  <g transform="translate(19.2 19.2) scale(2.4)">
+    <circle cx="12" cy="12" r="9.25" fill="none" stroke="#fafafa" stroke-width="1.5" />
+    <path fill="#fafafa" d="M12 2.75a9.25 9.25 0 0 1 0 18.5a5.25 9.25 0 0 0 0-18.5Z" />
+  </g>
+</svg>

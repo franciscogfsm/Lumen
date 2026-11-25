@@ -143,7 +143,7 @@ export function SearchDialog() {
           variant="outline"
           aria-label={t("Search pages")}
           aria-keyshortcuts="Control+K Meta+K Control+J Meta+J"
-          className="h-9 min-w-0 flex-1 justify-start gap-2.5 rounded-full border-border/75 bg-muted/65 px-3.5 text-sm font-normal text-muted-foreground hover:border-border hover:bg-background hover:text-foreground lg:w-full"
+          className="h-10 min-w-0 flex-1 justify-start gap-2.5 rounded-full border-border/75 bg-background px-3.5 text-sm font-normal text-muted-foreground shadow-sm hover:border-border hover:bg-muted hover:text-foreground dark:bg-background"
         >
           <SearchIcon aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-left">{t("Search pages")}</span>

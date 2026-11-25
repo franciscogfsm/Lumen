@@ -13,6 +13,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { APP_CONFIG } from "@/config/app-config";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -37,7 +38,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar {...props} variant={variant} collapsible={collapsible}>
-      <SidebarHeader>
+      <SidebarHeader className="flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild tooltip={APP_CONFIG.name} className="h-11 px-2.5 group-data-[collapsible=icon]:p-0!">
@@ -50,6 +51,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        {collapsible !== "none" && (
+          <SidebarTrigger className="size-7 shrink-0 rounded-full text-sidebar-foreground/65 hover:text-sidebar-foreground" />
+        )}
       </SidebarHeader>
       <SidebarContent className="overflow-x-hidden overflow-y-auto [scrollbar-width:none] group-data-[collapsible=icon]:overflow-y-auto [&::-webkit-scrollbar]:hidden">
         <NavMain items={sidebarItems} />

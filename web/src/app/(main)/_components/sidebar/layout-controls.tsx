@@ -20,10 +20,11 @@ import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { persistPreference } from "@/lib/preferences/preferences-storage";
 import { THEME_PRESET_OPTIONS, type ThemeMode, type ThemePreset } from "@/lib/preferences/theme";
 import { applyThemePreset } from "@/lib/preferences/theme-utils";
+import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 import { type Locale, LOCALES, locale, setLocale, t } from "@/i18n";
 
-export function LayoutControls() {
+export function LayoutControls({ className }: { className?: string }) {
   const themeMode = usePreferencesStore((s) => s.themeMode);
   const resolvedThemeMode = usePreferencesStore((s) => s.resolvedThemeMode);
   const setThemeMode = usePreferencesStore((s) => s.setThemeMode);
@@ -100,7 +101,7 @@ export function LayoutControls() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost" className="rounded-full" aria-label={t("Preferences")}>
+        <Button size="icon" variant="ghost" className={cn("rounded-full", className)} aria-label={t("Preferences")}>
           <Settings />
         </Button>
       </PopoverTrigger>
