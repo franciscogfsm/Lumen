@@ -30,6 +30,14 @@ export const THEME_PRESET_OPTIONS = [
     },
   },
   {
+    label: "Glass",
+    value: "glass",
+    primary: {
+      light: "#0b0b0d",
+      dark: "#f4f4f6",
+    },
+  },
+  {
     label: "Neon",
     value: "neon",
     primary: {

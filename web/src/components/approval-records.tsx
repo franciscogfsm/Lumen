@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import {
-  BotIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -13,6 +12,8 @@ import {
   ShieldAlertIcon,
   XIcon,
 } from "lucide-react";
+
+import { AgentGlyph } from "@/components/icons/glyphs";
 import { toast } from "sonner";
 
 import { TablePagination } from "@/components/table-pagination";
@@ -170,7 +171,7 @@ function MatchCell({ row, showReason = true }: { row: InterceptApprovalRow; show
     <div className="flex min-w-0 flex-col gap-1">
       {source(row) === "model" ? (
         <Badge variant="outline">
-          <BotIcon />
+          <AgentGlyph />
           {t("Model decision")}
         </Badge>
       ) : (

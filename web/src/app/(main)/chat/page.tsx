@@ -4,7 +4,6 @@ import * as React from "react";
 
 import {
   ArrowUpIcon,
-  Bot,
   ChevronDownIcon,
   ChevronRightIcon,
   ListChecksIcon,
@@ -20,6 +19,8 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react";
+
+import { AgentGlyph } from "@/components/icons/glyphs";
 import { toast } from "sonner";
 
 import { MentionTextarea } from "@/components/mention-textarea";
@@ -435,7 +436,7 @@ function DraftChat({
           {agents.map((a) => (
             <SelectItem key={a.key} value={a.key}>
               <span className="flex items-center gap-2">
-                <Bot className="size-3.5" />
+                <AgentGlyph className="size-3.5" />
                 {a.name}
                 {!a.builtin && (
                   <Badge variant="outline" className="px-1 py-0 text-[9px]">
@@ -455,7 +456,7 @@ function DraftChat({
       {/* empty / landing state fills the panel */}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
         <div className="bg-primary/10 flex size-12 items-center justify-center rounded-full">
-          <Bot className="text-primary size-6" />
+          <AgentGlyph className="text-primary size-6" />
         </div>
         <div className="text-sm font-medium">
           {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
@@ -772,7 +773,7 @@ function ChatView({
     <SideQuestionWorkspace side={side} label={agent?.name ?? conv.agent_key} composerLayout="inline">
       {/* header: which agent + live + token meta */}
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
-        <Bot className="text-muted-foreground size-4 shrink-0" />
+        <AgentGlyph className="text-muted-foreground size-4 shrink-0" />
         <span className="min-w-0 max-w-48 truncate text-sm font-medium">{agent?.name ?? conv.agent_key}</span>
         <span className="text-muted-foreground hidden shrink-0 font-mono text-xs sm:inline">{conv.agent_key}</span>
         {agent && !agent.builtin && (
@@ -957,7 +958,7 @@ const ConversationItem = React.memo(function ConversationItem({
           <div className="text-muted-foreground flex min-w-0 items-center gap-1 text-[11px]">
             {showAgent && (
               <>
-                <Bot className="size-3 shrink-0" />
+                <AgentGlyph className="size-3 shrink-0" />
                 <span className="min-w-0 truncate">{agent?.name ?? conv.agent_key}</span>
                 <span className="shrink-0">·</span>
               </>
@@ -1048,7 +1049,7 @@ function AgentGroupHeader({
       )}
     >
       <ChevronRightIcon className={cn("size-3 shrink-0 transition-transform", !collapsed && "rotate-90")} />
-      <Bot className="size-3 shrink-0" />
+      <AgentGlyph className="size-3 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{group.name}</span>
       {collapsed && hasActive && (
         <span className="size-1.5 shrink-0 rounded-full bg-primary" title={t("The current conversation is in this group")} />
@@ -1388,7 +1389,7 @@ export default function ChatPage() {
               disabled={bulkDeleting}
             >
               <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t("Filter conversations by agent")}>
-                <Bot />
+                <AgentGlyph />
                 <SelectValue placeholder={t("All agents")} />
               </SelectTrigger>
               <SelectContent>

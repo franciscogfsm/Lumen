@@ -3,13 +3,14 @@
 import * as React from "react";
 import { toast } from "sonner";
 import {
-  BotIcon,
   ListFilterIcon,
   PencilIcon,
   PlusIcon,
   ShieldAlertIcon,
   Trash2Icon,
 } from "lucide-react";
+
+import { AgentGlyph } from "@/components/icons/glyphs";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -308,7 +309,7 @@ function JudgeCard() {
         }`}
       >
         <div className="flex items-center gap-2.5">
-          <BotIcon className={`h-5 w-5 shrink-0 ${cfg.enabled ? "text-violet-600" : "text-muted-foreground"}`} />
+          <AgentGlyph className={`h-5 w-5 shrink-0 ${cfg.enabled ? "text-violet-600" : "text-muted-foreground"}`} />
           <div>
             <p className="text-sm font-semibold leading-tight">{t("Model fallback approval")}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
