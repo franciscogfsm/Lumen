@@ -285,3 +285,15 @@ html {
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* No visible page scrollbar (scrolling still works); inner panels get a thin, quiet one. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 16%, transparent) transparent;
+}
