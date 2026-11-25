@@ -998,7 +998,7 @@ export default function FindingsPage() {
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-4 md:gap-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t("Findings")}</h1>
@@ -1012,13 +1012,13 @@ export default function FindingsPage() {
           </TabsList>
         </Tabs>
       </div>
-      <div className="flex flex-1 flex-col gap-4 md:gap-6">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
           {statCards.map((stat) => {
             const StatIcon = stat.icon;
             return (
-              <Card key={stat.label} className="gap-1 py-4">
-                <CardHeader className="px-4">
+              <Card key={stat.label} className="min-w-0 gap-1 py-3">
+                <CardHeader className="px-3">
                   <CardDescription>{stat.label}</CardDescription>
                   <CardTitle className={cn("flex items-center gap-2 text-2xl tabular-nums", stat.tone)}>
                     <StatIcon className="size-5" aria-hidden="true" />
@@ -1030,7 +1030,7 @@ export default function FindingsPage() {
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <InputGroup className="w-full sm:w-72">
             <InputGroupInput
               type="search"
@@ -1045,6 +1045,7 @@ export default function FindingsPage() {
           </InputGroup>
 
           <ToggleGroup
+            className="max-w-full flex-wrap justify-start"
             type="single"
             value={severity}
             onValueChange={(value) => value && setSeverity(value as "all" | Severity)}
@@ -1163,9 +1164,9 @@ export default function FindingsPage() {
             </SelectContent>
           </Select>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {selectedIds.size > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {t("{count} selected", { count: selectedIds.size })}
                 </span>
@@ -1217,7 +1218,7 @@ export default function FindingsPage() {
 
         {view === "asset" && (
           <div className="grid min-h-0 items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
-            <Card className="gap-0 py-3 lg:sticky lg:top-4">
+            <Card className="min-w-0 gap-0 py-3 lg:sticky lg:top-4">
               <CardContent className="flex flex-col px-3">
                 <FindingsLoadFeedback state={assetTree} retry={() => void loadAssetTree()} />
                 {assetTree.loaded && (
@@ -1249,7 +1250,7 @@ export default function FindingsPage() {
                     <button
                       type="button"
                       className={cn(
-                        "max-w-[16rem] truncate hover:text-foreground",
+                        "max-w-full truncate hover:text-foreground sm:max-w-64",
                         node.key === assetScope && "font-medium text-foreground",
                       )}
                       title={node.label}

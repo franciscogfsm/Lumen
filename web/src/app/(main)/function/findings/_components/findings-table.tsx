@@ -70,13 +70,7 @@ export const VERIFICATION_STATUSES: VerificationStatus[] = [
   "false_positive",
 ];
 
-export const FINDING_REPORT_STATES: FindingReportState[] = [
-  "none",
-  "submitted",
-  "accepted",
-  "rejected",
-  "duplicate",
-];
+export const FINDING_REPORT_STATES: FindingReportState[] = ["none", "submitted", "accepted", "rejected", "duplicate"];
 
 export const REPORT_STATE_META: Record<FindingReportState, { label: string; tone: Tone }> = {
   none: { label: t("Not submitted"), tone: "slate" },
@@ -164,7 +158,7 @@ export function fmtTime(ts: string) {
   });
 }
 
-const COLUMN_COUNT = 10;
+const COLUMN_COUNT = 3;
 
 interface FindingsTableProps {
   items: Finding[];
@@ -221,8 +215,7 @@ export function FindingsTable({
   }
 
   return (
-    /* Fixed column widths keep expanded content from stretching the table; narrow screens scroll horizontally inside the table only. */
-    <Table className="min-w-[68rem] table-fixed">
+    <Table className="table-fixed" containerClassName="@container/findings overflow-x-visible">
       <TableHeader>
         <TableRow>
           <TableHead className="w-8">
@@ -232,15 +225,10 @@ export function FindingsTable({
               aria-label={selectAllLabel}
             />
           </TableHead>
-          <TableHead className="w-8" />
-          <TableHead className="w-20">{t("Severity")}</TableHead>
           <TableHead>{t("Vulnerability")}</TableHead>
-          <TableHead className="w-44">{t("Asset")}</TableHead>
-          <TableHead className="w-28">{t("Status")}</TableHead>
-          <TableHead className="w-36">{t("Report")}</TableHead>
-          <TableHead className="w-32">{t("Task")}</TableHead>
-          <TableHead className="w-24">{t("Time")}</TableHead>
-          <TableHead className="w-48">{t("Actions")}</TableHead>
+          <TableHead className="w-10 px-1 text-right @min-[36rem]/findings:w-28 @min-[36rem]/findings:px-3">
+            <span className="sr-only @min-[36rem]/findings:not-sr-only">{t("Actions")}</span>
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -250,19 +238,8 @@ export function FindingsTable({
           const retest = f.finding_id ? activeRetests[f.finding_id] : undefined;
           return (
             <React.Fragment key={rowKey}>
-              <TableRow
-                className="cursor-pointer"
-                role="button"
-                tabIndex={0}
-                aria-expanded={open}
-                onClick={() => onToggleRow(f)}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
-                  event.preventDefault();
-                  onToggleRow(f);
-                }}
-              >
-                <TableCell onClick={(e) => e.stopPropagation()}>
+              <TableRow className={cn(open && "bg-muted/50")}>
+                <TableCell>
                   {f.finding_id && (
                     <Checkbox
                       checked={selectedIds.has(f.finding_id)}
@@ -271,144 +248,174 @@ export function FindingsTable({
                     />
                   )}
                 </TableCell>
-                <TableCell>
-                  <ChevronRightIcon
-                    className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-90")}
-                  />
-                </TableCell>
-                <TableCell>
-                  <StatusBadge domain="severity" value={f.severity} dot />
-                </TableCell>
-                <TableCell className="max-w-md">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    {f.finding_id ? (
-                      <Link
-                        href={`/function/findings/detail?id=${f.finding_id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="truncate font-medium hover:text-primary hover:underline"
-                        title={t("View finding details")}
-                      >
-                        {f.name || f.vulnclass || t("Uncategorized")}
-                      </Link>
-                    ) : (
-                      <span className="truncate font-medium">{f.name || f.vulnclass || t("Uncategorized")}</span>
-                    )}
-                    <span className="truncate text-xs text-muted-foreground">{f.summary}</span>
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Badge variant="outline">{t("Traffic evidence: {count}", { count: f.traffic_count ?? 0 })}</Badge>
-                      <VerificationBadge finding={f} />
+                <TableCell className="py-2.5 whitespace-normal">
+                  <div className="grid min-w-0 gap-x-4 gap-y-2 @min-[54rem]/findings:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-w-0 items-start gap-1">
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label={open ? t("Collapse finding") : t("Expand finding")}
+                          aria-expanded={open}
+                          onClick={() => onToggleRow(f)}
+                        >
+                          <ChevronRightIcon
+                            className={cn("text-muted-foreground transition-transform", open && "rotate-90")}
+                          />
+                        </Button>
+                        {f.finding_id ? (
+                          <Link
+                            href={`/function/findings/detail?id=${f.finding_id}`}
+                            className="line-clamp-2 min-w-0 font-medium [overflow-wrap:anywhere] hover:text-primary hover:underline"
+                            title={t("View finding details")}
+                          >
+                            {f.name || f.vulnclass || t("Uncategorized")}
+                          </Link>
+                        ) : (
+                          <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
+                            {f.name || f.vulnclass || t("Uncategorized")}
+                          </span>
+                        )}
+                      </div>
+                      <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        {f.summary}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <StatusBadge
+                          domain="severity"
+                          value={f.severity}
+                          dot
+                          className="max-w-full whitespace-normal"
+                        />
+                        <Badge variant="outline" className="h-auto max-w-full whitespace-normal">
+                          {t("Traffic evidence: {count}", { count: f.traffic_count ?? 0 })}
+                        </Badge>
+                        <VerificationBadge finding={f} />
+                      </div>
+                    </div>
+                    <div className="flex min-w-0 flex-col justify-center gap-1 text-xs">
+                      {f.assets && f.assets.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {f.assets.slice(0, 3).map((a) => (
+                            <code
+                              key={a.id}
+                              className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
+                              title={`${a.type} · ${a.label}`}
+                            >
+                              {a.label}
+                            </code>
+                          ))}
+                          {f.assets.length > 3 && (
+                            <span className="text-xs text-muted-foreground">+{f.assets.length - 3}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                      {f.task_id && (
+                        <Link
+                          href={`/function/tasks/detail?id=${f.task_id}`}
+                          className="inline-flex min-w-0 items-center gap-1 text-primary hover:underline"
+                          title={f.task_description}
+                        >
+                          <span className="truncate">{f.task_description || t("Task #{id}", { id: f.task_id })}</span>
+                          <ArrowUpRightIcon className="size-3 shrink-0" />
+                        </Link>
+                      )}
+                      <span className="text-muted-foreground tabular-nums">{fmtTime(f.ts)}</span>
+                    </div>
+                    {/* Keep triage and report controls together on narrow cards. */}
+                    <div className="flex min-w-0 flex-wrap content-center items-center gap-1.5">
+                      {f.finding_id ? (
+                        <Select value={f.status} onValueChange={(v) => onStatusChange(f, v as FindingStatus)}>
+                          <SelectTrigger
+                            aria-label={t("Triage status")}
+                            size="sm"
+                            className="h-7 w-fit max-w-full border-none px-1 shadow-none"
+                          >
+                            <StatusBadge domain="finding" value={f.status} dot className="min-w-0 whitespace-normal" />
+                          </SelectTrigger>
+                          <SelectContent position="popper" align="end">
+                            {FINDING_STATUSES.map((st) => (
+                              <SelectItem key={st} value={st}>
+                                {statusMeta("finding", st).label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <StatusBadge domain="finding" value={f.status} dot />
+                      )}
+                      {f.finding_id ? (
+                        <Select
+                          value={f.report_state ?? "none"}
+                          onValueChange={(v) => onReportStateChange(f, v as FindingReportState)}
+                        >
+                          <SelectTrigger
+                            aria-label={t("Report stage")}
+                            size="sm"
+                            className="h-7 w-fit max-w-full border-none px-1 shadow-none"
+                          >
+                            <ReportStateBadge state={f.report_state} />
+                          </SelectTrigger>
+                          <SelectContent position="popper" align="end">
+                            {FINDING_REPORT_STATES.map((st) => (
+                              <SelectItem key={st} value={st}>
+                                {REPORT_STATE_META[st].label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <ReportStateBadge state={f.report_state} />
+                      )}
                     </div>
                   </div>
                 </TableCell>
-                <TableCell>
-                  {f.assets && f.assets.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
-                      {f.assets.slice(0, 3).map((a) => (
-                        <code
-                          key={a.id}
-                          className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs"
-                          title={`${a.type} · ${a.label}`}
-                        >
-                          {a.label}
-                        </code>
-                      ))}
-                      {f.assets.length > 3 && (
-                        <span className="text-xs text-muted-foreground">+{f.assets.length - 3}</span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  {f.finding_id ? (
-                    <Select value={f.status} onValueChange={(v) => onStatusChange(f, v as FindingStatus)}>
-                      <SelectTrigger size="sm" className="h-7 w-full border-none px-1 shadow-none focus-visible:ring-0">
-                        <StatusBadge domain="finding" value={f.status} dot />
-                      </SelectTrigger>
-                      <SelectContent position="popper" align="end">
-                        {FINDING_STATUSES.map((st) => (
-                          <SelectItem key={st} value={st}>
-                            {statusMeta("finding", st).label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <StatusBadge domain="finding" value={f.status} dot />
-                  )}
-                </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  {f.finding_id ? (
-                    <Select
-                      value={f.report_state ?? "none"}
-                      onValueChange={(v) => onReportStateChange(f, v as FindingReportState)}
-                    >
-                      <SelectTrigger size="sm" className="h-7 w-full border-none px-1 shadow-none focus-visible:ring-0">
-                        <ReportStateBadge state={f.report_state} />
-                      </SelectTrigger>
-                      <SelectContent position="popper" align="end">
-                        {FINDING_REPORT_STATES.map((st) => (
-                          <SelectItem key={st} value={st}>
-                            {REPORT_STATE_META[st].label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <ReportStateBadge state={f.report_state} />
-                  )}
-                </TableCell>
-                <TableCell>
-                  {f.task_id ? (
-                    <Link
-                      href={`/function/tasks/detail?id=${f.task_id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex max-w-full items-center gap-1 text-primary hover:underline"
-                      title={f.task_description}
-                    >
-                      <span className="truncate">{f.task_description}</span>
-                      <ArrowUpRightIcon className="size-3 shrink-0" />
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground tabular-nums">{fmtTime(f.ts)}</TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center gap-1">
+                <TableCell className="px-1 @min-[36rem]/findings:px-3">
+                  <div className="flex flex-col items-center justify-end gap-0.5 @min-[36rem]/findings:flex-row">
                     {retest ? (
-                      <Button asChild size="sm" variant="ghost">
-                        <Link href={`/chat?c=${retest.conversation_id}`} title={t("View the retest in progress")}>
-                          <Spinner data-icon="inline-start" />
-                          {t("Retesting")}
+                      <Button asChild size="icon-sm" variant="ghost">
+                        <Link
+                          href={`/chat?c=${retest.conversation_id}`}
+                          title={t("View the retest in progress")}
+                          aria-label={t("View the retest in progress")}
+                        >
+                          <Spinner aria-hidden="true" />
                         </Link>
                       </Button>
                     ) : null}
                     {!retest && f.finding_id && !f.inherited ? (
                       <Button
-                        size="sm"
+                        size="icon-sm"
                         variant="ghost"
                         onClick={() => onRetest(f)}
                         title={t("Retest this vulnerability in a separate conversation")}
+                        aria-label={t("Retest")}
                       >
-                        <RotateCcwIcon data-icon="inline-start" />
-                        {t("Retest")}
+                        <RotateCcwIcon />
                       </Button>
                     ) : null}
                     {f.finding_id && f.task_id && (
-                      <Button size="sm" variant="ghost" onClick={() => onDeepen(f)}>
-                        <FlaskConicalIcon data-icon="inline-start" />
-                        {t("Deepen")}
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        onClick={() => onDeepen(f)}
+                        title={t("Deepen")}
+                        aria-label={t("Deepen")}
+                      >
+                        <FlaskConicalIcon />
                       </Button>
                     )}
                     {f.finding_id && (
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button
-                            size="icon"
+                            size="icon-sm"
                             variant="ghost"
-                            className="size-7 text-muted-foreground hover:text-destructive"
+                            className="text-muted-foreground hover:text-destructive"
+                            title={t("Delete vulnerability")}
                             aria-label={t("Delete vulnerability")}
                           >
                             <Trash2Icon className="size-4" />
@@ -439,11 +446,11 @@ export function FindingsTable({
                   {/* whitespace-normal overrides TableCell's default nowrap, otherwise the expanded area's text
                       is forced onto one line and overflows the cell. */}
                   <TableCell colSpan={COLUMN_COUNT} className="bg-muted/30 whitespace-normal">
-                    <div className="flex flex-col gap-2 px-2 py-1">
+                    <div className="flex min-w-0 flex-col gap-2 px-2 py-1 [overflow-wrap:anywhere]">
                       {/* Inline edit: name/category/severity, editable and savable (standalone finding rows only). */}
                       {f.finding_id && edit && (
                         <div className="flex flex-wrap items-end gap-3 rounded-md border bg-background px-3 py-2.5">
-                          <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
+                          <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-1">
                             <Label className="text-xs text-muted-foreground">{t("Vulnerability")}</Label>
                             <Input
                               value={edit.name}
@@ -451,7 +458,7 @@ export function FindingsTable({
                               placeholder={t("Readable title; falls back to category when empty")}
                             />
                           </div>
-                          <div className="flex min-w-[10rem] flex-col gap-1">
+                          <div className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1">
                             <Label className="text-xs text-muted-foreground">{t("Category")}</Label>
                             <Input
                               value={edit.vulnclass}
@@ -503,7 +510,7 @@ export function FindingsTable({
                           </span>
                         )}
                       </div>
-                      <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                      <pre className="min-w-0 rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {f.evidence}
                       </pre>
 
@@ -536,7 +543,7 @@ export function FindingsTable({
                               // break-words inherits into paragraphs/lists; pre additionally gets
                               // whitespace-pre-wrap so code blocks wrap too — otherwise long code lines/URLs
                               // would stretch the colSpan cell and push the whole table into horizontal scrolling.
-                              <div className="min-w-0 break-words rounded-md border bg-background px-3 py-2 [&_pre]:whitespace-pre-wrap">
+                              <div className="min-w-0 rounded-md border bg-background px-3 py-2 [overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_table]:w-full [&_table]:table-fixed">
                                 <Markdown text={rep.text} />
                               </div>
                             );

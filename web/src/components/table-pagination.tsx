@@ -52,7 +52,7 @@ export function TablePagination({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 lg:px-6">
-      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+      <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-2 text-xs">
         <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
           <SelectTrigger size="sm" className="h-7 w-16">
             <SelectValue />
@@ -74,8 +74,8 @@ export function TablePagination({
       </div>
 
       {totalPages > 1 && (
-        <Pagination className="mx-0 w-auto justify-end">
-          <PaginationContent>
+        <Pagination className="mx-0 w-auto max-w-full justify-end">
+          <PaginationContent className="flex-wrap justify-end">
             <PaginationItem>
               <Button
                 variant="ghost"
