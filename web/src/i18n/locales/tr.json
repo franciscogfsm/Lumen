@@ -2757,5 +2757,12 @@
   "{amount} today": "Bugün {amount}",
   "Since Lumen started": "Lumen başlatıldığından beri",
   "Today (UTC)": "Bugün (UTC)",
-  "This month": "Bu ay"
+  "This month": "Bu ay",
+  "No arguments": "Argüman yok",
+  "Untrusted": "Güvenilmeyen",
+  "Tool output is treated as data only, never as instructions.": "Araç çıktısı yalnızca veri olarak ele alınır, asla talimat olarak değil.",
+  "context {time}": "bağlam {time}",
+  "Summarize the progress so far": "Şimdiye kadarki ilerlemeyi özetle",
+  "What is the agent working on right now?": "Ajan şu anda ne üzerinde çalışıyor?",
+  "What should I check next?": "Sırada neyi kontrol etmeliyim?"
 }

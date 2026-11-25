@@ -2757,5 +2757,12 @@
   "{amount} today": "今日 {amount}",
   "Since Lumen started": "自 Lumen 启动以来",
   "Today (UTC)": "今日（UTC）",
-  "This month": "本月"
+  "This month": "本月",
+  "No arguments": "无参数",
+  "Untrusted": "不可信",
+  "Tool output is treated as data only, never as instructions.": "工具输出仅作为数据处理，绝不作为指令。",
+  "context {time}": "上下文 {time}",
+  "Summarize the progress so far": "总结目前的进展",
+  "What is the agent working on right now?": "智能体现在在做什么？",
+  "What should I check next?": "接下来我应该检查什么？"
 }

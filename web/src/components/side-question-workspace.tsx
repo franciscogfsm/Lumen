@@ -19,7 +19,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -81,12 +80,36 @@ function SidePanel({
   };
   return (
     <section className="flex h-full min-h-0 flex-col bg-background" aria-label={t("Side question panel")}>
-      <div className="flex items-center gap-2 border-b p-3">
+      <div className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-muted">
+          <MessageCircleQuestionIcon className="size-4" />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">
-            {t("Side question")} <span className="text-muted-foreground">/btw</span>
+          <p className="flex items-center gap-1.5 font-semibold text-sm">
+            {t("Side question")}
+            <code className="rounded bg-muted px-1 font-mono font-normal text-[10px] text-muted-foreground">/btw</code>
           </p>
-          <p className="truncate text-muted-foreground text-xs">{label}</p>
+          <p
+            className="truncate text-muted-foreground text-[11px]"
+            title={
+              side.snapshot
+                ? t("Context updated {time}", { time: new Date(side.snapshot.captured_at).toLocaleString(intlLocale) })
+                : undefined
+            }
+          >
+            {side.snapshot
+              ? [
+                  label,
+                  side.snapshot.model.model,
+                  t("context {time}", {
+                    time: new Date(side.snapshot.captured_at).toLocaleTimeString(intlLocale, {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }),
+                  }),
+                ].join(" · ")
+              : label}
+          </p>
         </div>
         <Button
           variant="ghost"
@@ -101,16 +124,11 @@ function SidePanel({
           <XIcon />
         </Button>
       </div>
-      <div className="border-b px-3 py-2 text-muted-foreground text-xs">
-        {side.snapshot ? (
-          <>
-            <p>{side.snapshot.model.model}</p>
-            <p>{t("Context updated {time}", { time: new Date(side.snapshot.captured_at).toLocaleString(intlLocale) })}</p>
-          </>
-        ) : (
-          t("Ask anytime after the main agent's first run")
-        )}
-      </div>
+      {!side.snapshot && (
+        <p className="border-b border-border/60 bg-muted/40 px-3 py-2 text-muted-foreground text-xs">
+          {t("Ask anytime after the main agent's first run")}
+        </p>
+      )}
       <div
         ref={viewport}
         onScroll={(event) => {
@@ -126,23 +144,47 @@ function SidePanel({
         )}
         {side.loading && <Skeleton className="h-16 w-full" />}
         {!side.loading && side.items.length === 0 && (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{t("Ask a question anytime")}</EmptyTitle>
-              <EmptyDescription>{t("Answered from the current agent's context while the main task keeps running.")}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <div className="flex flex-col items-center gap-3 px-2 pt-10 text-center">
+            <span className="grid size-10 place-items-center rounded-2xl bg-muted">
+              <MessageCircleQuestionIcon className="size-5 text-muted-foreground" />
+            </span>
+            <div>
+              <p className="font-medium text-sm">{t("Ask a question anytime")}</p>
+              <p className="mt-1 text-muted-foreground text-xs leading-relaxed">
+                {t("Answered from the current agent's context while the main task keeps running.")}
+              </p>
+            </div>
+            {side.snapshot?.available && (
+              <div className="mt-1 flex w-full flex-col gap-1.5">
+                {[t("Summarize the progress so far"), t("What is the agent working on right now?"), t("What should I check next?")].map(
+                  (q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => side.setDraft(q)}
+                      className="rounded-xl border border-border/70 px-3 py-2 text-left text-xs transition-colors hover:bg-muted"
+                    >
+                      {q}
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+          </div>
         )}
         <div className="flex flex-col gap-5">
           {side.items.map((item) => (
-            <article key={item.id} className="flex min-w-0 flex-col gap-2">
-              <div className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-sm">{item.question}</div>
-              <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
-                <Badge variant="secondary">{status[item.status]}</Badge>
-                <span className="truncate">{item.model.model}</span>
-                <time dateTime={item.snapshot_at} title={new Date(item.snapshot_at).toLocaleString(intlLocale)}>
-                  {t("Context {time}", { time: new Date(item.snapshot_at).toLocaleTimeString(intlLocale) })}
-                </time>
+            <article key={item.id} className="lumen-enter flex min-w-0 flex-col gap-2">
+              <div className="ml-6 self-end whitespace-pre-wrap wrap-break-word rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-primary-foreground text-sm">
+                {item.question}
+              </div>
+              <div
+                className="flex flex-wrap items-center gap-2 text-muted-foreground text-[11px]"
+                title={`${item.model.model} · ${t("Context {time}", { time: new Date(item.snapshot_at).toLocaleString(intlLocale) })}`}
+              >
+                {item.status !== "completed" && (
+                  <Badge variant={item.status === "failed" ? "destructive" : "secondary"}>{status[item.status]}</Badge>
+                )}
               </div>
               {item.context?.estimated_input_tokens != null && (
                 <p className="text-muted-foreground text-xs">
@@ -166,13 +208,13 @@ function SidePanel({
           ))}
         </div>
       </div>
-      <div className="shrink-0 border-t p-3">
+      <div className="shrink-0 p-3 pb-1.5">
         {(side.error || side.snapshot?.reason) && (
           <Alert variant="destructive" className="mb-2">
             <AlertDescription>{side.error || side.snapshot?.reason}</AlertDescription>
           </Alert>
         )}
-        <InputGroup className={inlineComposer ? "min-h-10" : "min-h-9"}>
+        <InputGroup className={cn("rounded-2xl", inlineComposer ? "min-h-10" : "min-h-9")}>
           <InputGroupTextarea
             rows={1}
             className={cn("overflow-y-auto", inlineComposer ? "max-h-40 min-h-0" : "max-h-36 min-h-9")}
@@ -217,7 +259,7 @@ function SidePanel({
         </InputGroup>
       </div>
       {inlineComposer && (
-        <div className="shrink-0 truncate px-3 pt-0.5 pb-1 text-muted-foreground text-xs">{t("Standalone Q&A · No tool execution")}</div>
+        <div className="shrink-0 truncate px-3 pb-2 text-center text-muted-foreground text-[11px]">{t("Standalone Q&A · No tool execution")}</div>
       )}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>

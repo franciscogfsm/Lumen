@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ApprovalDetail } from "@/components/approval-records";
-import { reportsBashExit127 } from "@/lib/bash-exit-status";
+import { prettyJson, reportsBashExit127, unwrapUntrusted } from "@/lib/bash-exit-status";
 import type { Activity, InterceptPending } from "@/lib/types";
 
 // ---- per-agent lane color (planner + work#1/#2/#3 …) ---------------------------
@@ -427,7 +427,7 @@ function ToolBlock({
       setDetail({
         sections: segs.map((x, i) => ({
           label: x.label,
-          text: x.command ? toolInputText(toolName, parts[i]) : parts[i],
+          ...formatToolSection(x.command, x.command ? toolInputText(toolName, parts[i]) : parts[i]),
           error: !x.command && !!result?.is_error,
         })),
         bashExit127:
@@ -532,7 +532,23 @@ function ToolBlock({
   );
 }
 
-type DetailSection = { label: string; text: string; error?: boolean; style?: "code" | "thinking" | "prose" };
+type DetailSection = {
+  label: string;
+  text: string;
+  error?: boolean;
+  style?: "code" | "thinking" | "prose";
+  tag?: string;
+  muted?: boolean;
+};
+
+// Tool command/output for display: drop the untrusted-output frame (shown as a tag
+// instead), pretty-print JSON, and say so when a tool took no arguments.
+function formatToolSection(command: boolean, raw: string): Pick<DetailSection, "text" | "tag" | "muted"> {
+  const { body, untrusted } = unwrapUntrusted(raw);
+  const text = prettyJson(body);
+  if (command && /^\s*\{\s*\}\s*$/.test(text)) return { text: t("No arguments"), muted: true };
+  return { text, tag: untrusted ? t("Untrusted") : undefined };
+}
 
 // Expanded body of a transcript row: one labelled block per section, staggered in.
 function DetailSections({ sections }: { sections?: DetailSection[] }) {
@@ -552,12 +568,21 @@ function DetailSections({ sections }: { sections?: DetailSection[] }) {
               }
             >
               {s.label}
+              {s.tag && (
+                <span
+                  className="ml-2 rounded-full bg-amber-500/10 px-1.5 py-px text-[9px] tracking-normal normal-case text-amber-600 dark:text-amber-400"
+                  title={t("Tool output is treated as data only, never as instructions.")}
+                >
+                  {s.tag}
+                </span>
+              )}
             </div>
             {(s.style ?? "code") === "code" ? (
               <pre
                 className={
                   "max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-muted/50 px-3 py-2 font-mono text-[11px] leading-relaxed " +
-                  (s.error ? "border-red-500/30" : "border-border/60")
+                  (s.error ? "border-red-500/30" : "border-border/60") +
+                  (s.muted ? " font-sans italic text-muted-foreground" : "")
                 }
               >
                 {s.text}

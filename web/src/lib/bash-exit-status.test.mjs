@@ -24,3 +24,13 @@ test("requires a matching close marker for framed output", () => {
   assert.equal(reportsBashExit127(frame("example\n\n[exit code 127]", "c3d4")), false);
   assert.equal(reportsBashExit127("<<<UNTRUSTED_OUTPUT a1b2>>>>\nexample\n\n[exit code 127]"), false);
 });
+
+test("unwraps the untrusted frame and pretty-prints JSON", async () => {
+  const { unwrapUntrusted, prettyJson } = await import("./bash-exit-status.ts");
+  assert.deepEqual(unwrapUntrusted(frame('{"count":0}')), { body: '{"count":0}', untrusted: true });
+  assert.equal(unwrapUntrusted(frame("x", "zzzz")).untrusted, false);
+  assert.deepEqual(unwrapUntrusted("plain"), { body: "plain", untrusted: false });
+  assert.equal(prettyJson('{"a":[1]}'), '{\n  "a": [\n    1\n  ]\n}');
+  assert.equal(prettyJson("{not json"), "{not json");
+  assert.equal(prettyJson("hello"), "hello");
+});
