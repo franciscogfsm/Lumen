@@ -31,7 +31,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import { SidebarOpenTrigger } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -369,21 +368,31 @@ function TaskDetailInner() {
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
       {/* Top fixed area */}
-      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6">
-        <div className="flex items-center gap-2">
-          <SidebarOpenTrigger className="-ml-1 rounded-full" />
-          <Button asChild variant="ghost" size="icon" className="size-7">
+      <header className="sticky top-0 z-20 px-3 pt-3 md:px-6">
+        <div className="overflow-hidden rounded-3xl border border-border/80 bg-card/85 shadow-[0_1px_0_0_rgb(255_255_255/0.06)_inset,0_10px_30px_-14px_rgb(0_0_0/0.25)] backdrop-blur-xl">
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-2 sm:flex-nowrap">
+          <SidebarOpenTrigger className="rounded-full" />
+          <Button asChild variant="ghost" size="icon-sm" className="rounded-full" aria-label={t("Back to tasks")}>
             <Link href="/function/tasks">
               <ArrowLeftIcon />
             </Link>
           </Button>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold" title={task.name || task.description}>
-            {task.name || task.description}
-          </h1>
-          <code className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
-            {task.id}
-          </code>
-          <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="min-w-0 truncate font-semibold text-base tracking-tight" title={task.name || task.description}>
+                {task.name || task.description}
+              </h1>
+              <code className="hidden shrink-0 rounded-full border bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
+                {task.id}
+              </code>
+            </div>
+            {task.goal && (
+              <p className="truncate text-muted-foreground text-xs" title={task.goal}>
+                {task.goal}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
           <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
           <StatusBadge domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} dot />
           {canArchive ? (
@@ -412,15 +421,15 @@ function TaskDetailInner() {
               <TooltipContent>{archiveDisabledReason}</TooltipContent>
             </Tooltip>
           )}
-          <Button size="sm" variant={controlVariant} onClick={togglePause} disabled={terminal}>
+          <Button size="sm" variant={controlVariant} className="rounded-full" onClick={togglePause} disabled={terminal}>
             {controlIcon}
             {controlLabel}
           </Button>
+          </div>
         </div>
-        <p className="truncate text-xs text-muted-foreground">{task.goal}</p>
         {/* Tabs */}
-        <div className="no-scrollbar min-w-0 overflow-x-auto">
-          <TabsList variant="default" className="min-w-max">
+        <div className="no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden border-t border-border/60 px-2">
+          <TabsList variant="line" className="h-10 min-w-max gap-1">
             {TABS.map((tabItem) => (
               <TabsTrigger key={tabItem.value} value={tabItem.value}>
                 {tabItem.label}
@@ -432,6 +441,7 @@ function TaskDetailInner() {
               </TabsTrigger>
             ))}
           </TabsList>
+        </div>
         </div>
       </header>
 
