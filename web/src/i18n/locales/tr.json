@@ -1365,6 +1365,7 @@
   "Merge all into one": "Tümünü tek bir konuşmada birleştir",
   "Merge by task": "Göreve göre birleştir",
   "Merge mode": "Birleştirme modu",
+  "Message {name}…": "{name} için mesaj yazın…",
   "Message copied": "Mesaj kopyalandı",
   "Message sent to the agent on task timeout (the system attaches the task id and goals)": "Görev zaman aşımında ajana gönderilecek mesaj (sistem görev kimliğini ve hedefleri ekler)",
   "Message sent to the agent when a finding is found (the system attaches task and finding details)": "Bir bulgu bulunduğunda ajana gönderilecek mesaj (sistem görev ve bulgu ayrıntılarını ekler)",

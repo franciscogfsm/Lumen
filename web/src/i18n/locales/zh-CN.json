@@ -1365,6 +1365,7 @@
   "Merge all into one": "全部合并成一条",
   "Merge by task": "按任务合并",
   "Merge mode": "合并模式",
+  "Message {name}…": "给 {name} 发消息…",
   "Message copied": "已复制报文",
   "Message sent to the agent on task timeout (the system attaches the task id and goals)": "任务超时时发给 agent 的话（系统会附带任务编号与目标）",
   "Message sent to the agent when a finding is found (the system attaches task and finding details)": "发现 finding 时发给 agent 的话（系统会附带任务与 finding 详情）",

@@ -161,6 +161,7 @@ function Composer({
   onRemoveAttachment,
   uploading,
   allowBtw,
+  footerSlot,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -177,6 +178,8 @@ function Composer({
   onRemoveAttachment?: (path: string) => void;
   uploading?: boolean;
   allowBtw?: boolean;
+  // Compact controls shown after the attach button (the model picker).
+  footerSlot?: React.ReactNode;
 }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const atts = attachments ?? [];
@@ -188,9 +191,10 @@ function Composer({
     onSend();
   }
   return (
-    <div className="border-t p-3">
+    <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-1 pb-3">
+      <div className="rounded-2xl border bg-card shadow-sm transition-[border-color,box-shadow] duration-300 focus-within:border-foreground/20 focus-within:shadow-md">
       {atts.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
+        <div className="lumen-enter flex flex-wrap gap-1.5 px-3 pt-3">
           {atts.map((a) => (
             <div
               key={a.path}
@@ -214,8 +218,17 @@ function Composer({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {leftSlot ? <div className="w-full sm:w-auto">{leftSlot}</div> : null}
+      <MentionTextarea
+        className="max-h-48 min-h-11 w-full resize-none rounded-none border-0 bg-transparent! px-3.5 pt-3 pb-1 text-sm shadow-none focus-visible:ring-0"
+        rows={1}
+        placeholder={placeholder}
+        value={value}
+        disabled={disabled && !(running && allowBtw)}
+        onValueChange={onChange}
+        onKeyDown={onKeyDown}
+      />
+      <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
+        {leftSlot}
         {onPickFiles && (
           <>
             <input
@@ -232,39 +245,49 @@ function Composer({
               }}
             />
             <Button
-              size="icon"
+              size="icon-sm"
               variant="ghost"
+              className="rounded-full text-muted-foreground"
               onClick={() => fileInputRef.current?.click()}
               disabled={disabled || uploading}
               title={t("Upload files")}
+              aria-label={t("Upload files")}
             >
               {uploading ? <Loader2Icon className="size-4 animate-spin" /> : <PaperclipIcon className="size-4" />}
             </Button>
           </>
         )}
-        <MentionTextarea
-          className="max-h-40 min-h-10 min-w-0 flex-1 resize-none"
-          rows={1}
-          placeholder={placeholder}
-          value={value}
-          disabled={disabled && !(running && allowBtw)}
-          onValueChange={onChange}
-          onKeyDown={onKeyDown}
-        />
+        {footerSlot}
+        <span className="flex-1" />
         {running && allowBtw && isBtwCommand(value) && (
-          <Button size="icon" onClick={onSend} aria-label={t("Send side question")} title={t("Send side question")}>
+          <Button
+            size="icon-sm"
+            className="lumen-pop rounded-full"
+            onClick={onSend}
+            aria-label={t("Send side question")}
+            title={t("Send side question")}
+          >
             <ArrowUpIcon />
           </Button>
         )}
         {running ? (
           // while a run is in flight the send button becomes a stop button —
           // aborts just this session (the trigger queue keeps going).
-          <Button size="icon" variant="destructive" onClick={onStop} disabled={stopDisabled} title={t("Stop this run")}>
+          <Button
+            size="icon-sm"
+            variant="destructive"
+            className="lumen-pop rounded-full"
+            onClick={onStop}
+            disabled={stopDisabled}
+            title={t("Stop this run")}
+            aria-label={t("Stop this run")}
+          >
             <Square className="size-3.5 fill-current" />
           </Button>
         ) : (
           <Button
-            size="icon"
+            size="icon-sm"
+            className="rounded-full disabled:opacity-30"
             onClick={onSend}
             disabled={disabled || (!value.trim() && atts.length === 0)}
             title={t("Send message")}
@@ -273,6 +296,7 @@ function Composer({
             <ArrowUpIcon />
           </Button>
         )}
+      </div>
       </div>
     </div>
   );
@@ -302,21 +326,22 @@ function LLMProfileRow({
       ? t("Default ({name})", { name: activeDefault.name })
       : t("Default");
 
+  const short = current?.name ?? activeDefault?.name ?? t("Default");
+
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-1 px-1 pt-0.5 pb-1">
-      <ZapIcon className="text-muted-foreground/50 size-3 shrink-0" />
-      <span className="truncate text-muted-foreground/70 text-xs" title={label}>
-        {label}
-      </span>
+    <div className="flex min-w-0 items-center gap-1">
       <Popover open={open} onOpenChange={disabled ? undefined : setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             disabled={disabled}
-            className="flex shrink-0 items-center gap-0.5 text-primary text-xs hover:underline disabled:pointer-events-none disabled:opacity-40"
+            title={label}
+            aria-label={t("Select an LLM profile")}
+            className="flex h-7 min-w-0 items-center gap-1 rounded-full px-2.5 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-muted data-[state=open]:text-foreground"
           >
-            {t("Change")}
-            <ChevronDownIcon className="size-3" />
+            <ZapIcon className="size-3 shrink-0" />
+            <span className="truncate">{short}</span>
+            <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-1">
@@ -387,9 +412,10 @@ function DraftChat({
   const [sending, setSending] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
 
-  // default the agent to Auto once agents load.
+  // default the agent to Auto once agents load (or the first agent when there is no Auto).
   React.useEffect(() => {
-    if (!agentKey && agents.some((a) => a.key === "auto")) setAgentKey("auto");
+    if (agentKey || agents.length === 0) return;
+    setAgentKey(agents.some((a) => a.key === "auto") ? "auto" : agents[0].key);
   }, [agentKey, agents]);
 
   const agent = agents.find((a) => a.key === agentKey);
@@ -428,7 +454,11 @@ function DraftChat({
 
   const agentPicker = (
     <Select value={agentKey} onValueChange={setAgentKey}>
-      <SelectTrigger className="w-full sm:w-40">
+      <SelectTrigger
+        size="sm"
+        aria-label={t("Select an agent…")}
+        className="h-7 w-auto max-w-44 gap-1 rounded-full border-0 bg-muted/70 px-2.5 text-xs shadow-none dark:bg-muted/70 [&_[data-slot=badge]]:hidden"
+      >
         <SelectValue placeholder={t("Select an agent…")} />
       </SelectTrigger>
       <SelectContent>
@@ -454,14 +484,16 @@ function DraftChat({
   return (
     <>
       {/* empty / landing state fills the panel */}
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-        <div className="bg-primary/10 flex size-12 items-center justify-center rounded-full">
-          <AgentGlyph className="text-primary size-6" />
+      <div className="lumen-enter flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+        <div className="flex size-14 items-center justify-center rounded-2xl border bg-card shadow-sm">
+          <AgentGlyph className="size-7" />
         </div>
-        <div className="text-sm font-medium">
+        <div className="font-medium text-base tracking-tight">
           {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
         </div>
-        {agent?.description && <p className="text-muted-foreground max-w-md text-xs">{agent.description}</p>}
+        {agent?.description && (
+          <p className="line-clamp-2 max-w-sm text-muted-foreground text-xs">{agent.description}</p>
+        )}
       </div>
 
       <Composer
@@ -469,16 +501,18 @@ function DraftChat({
         onChange={setInput}
         onSend={send}
         disabled={sending || uploading || !agentKey}
-        placeholder={t("Type a message, @ to reference records, Enter to send")}
+        placeholder={t("Message {name}…", { name: agent?.name ?? t("Agent") })}
         leftSlot={agentPicker}
         onPickFiles={pickFiles}
         uploading={uploading}
-      />
-      <LLMProfileRow
-        profiles={profiles}
-        selected={llmProfileId}
-        onChange={setLlmProfileId}
-        disabled={sending || uploading}
+        footerSlot={
+          <LLMProfileRow
+            profiles={profiles}
+            selected={llmProfileId}
+            onChange={setLlmProfileId}
+            disabled={sending || uploading}
+          />
+        }
       />
     </>
   );
@@ -808,7 +842,7 @@ function ChatView({
 
       {/* messages */}
       <ScrollArea type="auto" className="min-h-0 min-w-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
-        <div className="min-w-0 max-w-full px-4 py-3" ref={contentRef}>
+        <div className="mx-auto w-full min-w-0 max-w-3xl px-4 py-3" ref={contentRef}>
           {messages.length === 0 && !running ? (
             <div className="text-muted-foreground py-10 text-center text-sm">
               {t('Start a conversation with "{name}"', { name: agent?.name ?? conv.agent_key })}
@@ -833,7 +867,7 @@ function ChatView({
         placeholder={
           running
             ? t("Agent is replying; type /btw to ask a side question…")
-            : t("Type a message, @ to reference records, Enter to send")
+            : t("Message {name}…", { name: agent?.name ?? conv.agent_key })
         }
         running={running}
         onStop={stop}
@@ -842,13 +876,15 @@ function ChatView({
         onPickFiles={pickFiles}
         onRemoveAttachment={(path) => setAttachments((p) => p.filter((x) => x.path !== path))}
         uploading={uploading}
-      />
-      <LLMProfileRow
-        profiles={profiles}
-        selected={currentProfileId}
-        onChange={changeProfile}
-        disabled={running || sending}
-        rightSlot={<TodoPopover seq={latestTodoSeq} fetchDetail={fetchDetail} />}
+        footerSlot={
+          <LLMProfileRow
+            profiles={profiles}
+            selected={currentProfileId}
+            onChange={changeProfile}
+            disabled={running || sending}
+            rightSlot={<TodoPopover seq={latestTodoSeq} fetchDetail={fetchDetail} />}
+          />
+        }
       />
     </SideQuestionWorkspace>
   );

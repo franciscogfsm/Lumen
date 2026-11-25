@@ -141,8 +141,20 @@
 }
 
 /* Each page fades up as it mounts. */
+/* Opacity + a small rise only (no blur): cheap to paint even on big pages. */
+@keyframes lumen-page {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 [data-slot="sidebar-inset"] [data-page-root] {
-  animation: lumen-enter 0.45s var(--ease-out-soft) both;
+  animation: lumen-page 0.25s var(--ease-out-soft) both;
 }
 
 /* Calmer, consistent transitions on the controls people touch most. */
