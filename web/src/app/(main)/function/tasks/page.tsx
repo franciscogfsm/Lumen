@@ -966,7 +966,7 @@ export default function TasksPage() {
                 {t("No matching tasks.")}
               </div>
             ) : (
-              <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+              <Table className="**:data-[slot='table-cell']:px-3 **:data-[slot='table-head']:px-3">
                 <TableHeader className="[&_tr]:border-t">
                   <TableRow>
                     <TableHead className="w-10">
@@ -1925,7 +1925,7 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+          <Table className="**:data-[slot='table-cell']:px-3 **:data-[slot='table-head']:px-3">
             <TableHeader className="[&_tr]:border-t">
               <TableRow>
                 <TableHead className="w-10">
