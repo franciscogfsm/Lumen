@@ -121,11 +121,23 @@ function StatusBadge({ status }: { status: string }) {
     denied: t("Denied"),
     timeout: t("Timed out"),
   };
-  let variant: "default" | "destructive" | "secondary" | "outline" = "outline";
-  if (status === "allowed") variant = "default";
-  if (status === "denied") variant = "destructive";
-  if (status === "pending") variant = "secondary";
-  return <Badge variant={variant}>{labels[status] ?? status}</Badge>;
+  const dot: Record<string, string> = {
+    pending: "bg-amber-500 animate-pulse",
+    allowed: "bg-emerald-500",
+    denied: "bg-red-500",
+    timeout: "bg-muted-foreground",
+  };
+  const label = labels[status] ?? status;
+  // Same calm pill as the app-wide status badges: neutral surface, only the dot carries color.
+  return (
+    <span
+      title={label}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-2 py-0.5 font-medium text-foreground/85 text-xs"
+    >
+      <span className={`size-1.5 shrink-0 rounded-full ${dot[status] ?? "bg-muted-foreground"}`} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
 }
 
 const decidedByLabels: Record<string, string> = {
@@ -732,7 +744,7 @@ function ApprovalTable({
           <TableHead className="hidden md:table-cell">{t("Source")}</TableHead>
           <TableHead className="hidden lg:table-cell">{t("Matched rule")}</TableHead>
           <TableHead className="hidden xl:table-cell">{t("Arguments")}</TableHead>
-          <TableHead className="w-24">{t("Status")}</TableHead>
+          <TableHead className="w-36">{t("Status")}</TableHead>
           <TableHead className="hidden w-24 lg:table-cell">{t("Decided by")}</TableHead>
           <TableHead className="hidden w-36 lg:table-cell">{t("Requested at")}</TableHead>
           <TableHead className="hidden w-36 xl:table-cell">{t("Decided at")}</TableHead>
