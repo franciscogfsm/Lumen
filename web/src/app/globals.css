@@ -293,7 +293,10 @@ html {
 html::-webkit-scrollbar {
   display: none;
 }
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 16%, transparent) transparent;
+/* In the base layer so utilities such as no-scrollbar still win. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 16%, transparent) transparent;
+  }
 }

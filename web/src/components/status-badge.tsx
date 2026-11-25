@@ -19,6 +19,27 @@ export function StatusBadge({
   className?: string;
 }) {
   const meta = statusMeta(domain, value);
+  // With a dot it's a state (running, paused…): a calm neutral pill where only the dot carries
+  // color, and the dot pings while the state is live. Without a dot (severity) it keeps the fill.
+  if (dot) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-2 py-0.5 font-medium text-foreground/85 text-xs whitespace-nowrap",
+          className,
+        )}
+      >
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            meta.tone === "rose" ? "bg-rose-500" : toneDot[meta.tone],
+            meta.tone === "blue" && "animate-pulse",
+          )}
+        />
+        {meta.label}
+      </span>
+    );
+  }
   return (
     <span
       className={cn(
@@ -27,9 +48,6 @@ export function StatusBadge({
         className,
       )}
     >
-      {dot && (
-        <span className={cn("size-1.5 rounded-full", toneDot[meta.tone])} />
-      )}
       {meta.label}
     </span>
   );

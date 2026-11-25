@@ -984,9 +984,7 @@ export default function TasksPage() {
                       className="font-mono"
                       onSort={sortTasksBy}
                     />
-                    <TableHead>{t("Name")}</TableHead>
-                    <TableHead>{t("Description")}</TableHead>
-                    <TableHead>{t("Goal")}</TableHead>
+                    <TableHead className="w-full">{t("Name")}</TableHead>
                     <SortableTaskHead
                       field="status"
                       label={t("Status")}
@@ -994,11 +992,10 @@ export default function TasksPage() {
                       direction={sortDirection}
                       onSort={sortTasksBy}
                     />
-                    <TableHead className="text-center">{t("Goal progress")}</TableHead>
+                    <TableHead className="text-center" title={t("Goal progress")}>{t("Goals")}</TableHead>
                     <TableHead className="text-center" title={t("Critical / High / Medium / Low")}>
-                      {t("Findings")} <span className="text-muted-foreground font-normal">{t("C/H/M/L")}</span>
+                      {t("Findings")}
                     </TableHead>
-                    <TableHead className="text-center">{t("Running workers")}</TableHead>
                     <SortableTaskHead
                       field="created"
                       label={t("Created at")}
@@ -1245,27 +1242,34 @@ const TaskRow = React.memo(function TaskRow({
       <TableCell>
         <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{task.id}</code>
       </TableCell>
-      <TableCell className="font-medium">
-        <div className="flex max-w-xs items-center gap-2">
-          <TaskNameEditor task={task} onRename={onRename} />
-          {task.active && <StarIcon className="size-4 shrink-0 fill-amber-400 text-amber-400" />}
-          {taskIsPinned(task) && <PinIcon className="text-primary size-4 shrink-0" aria-label={t("Pinned")} />}
+      {/* w-full + max-w-0: the name column takes the leftover width and truncates, so the table fits. */}
+      <TableCell className="w-full min-w-44 max-w-0 font-medium">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <TaskNameEditor task={task} onRename={onRename} />
+            {task.active && <StarIcon className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+            {taskIsPinned(task) && <PinIcon className="text-muted-foreground size-3.5 shrink-0" aria-label={t("Pinned")} />}
+          </div>
+          {task.description && (
+            <Link
+              href={`/function/tasks/detail?id=${encodeURIComponent(task.id)}`}
+              className="block truncate rounded-sm font-normal text-muted-foreground text-xs hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title={task.goal ? `${task.description}\n\n${t("Goal")}: ${task.goal}` : task.description}
+            >
+              {task.description}
+            </Link>
+          )}
         </div>
       </TableCell>
-      <TableCell className="text-muted-foreground max-w-40">
-        <Link
-          href={`/function/tasks/detail?id=${encodeURIComponent(task.id)}`}
-          className="block truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title={task.description}
-        >
-          {task.description}
-        </Link>
-      </TableCell>
-      <TableCell className="text-muted-foreground max-w-40 truncate" title={task.goal}>
-        {task.goal}
-      </TableCell>
       <TableCell>
-        <StatusBadge domain="task" value={task.status} dot />
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <StatusBadge domain="task" value={task.status} dot />
+          {task.in_flight && task.in_flight > 0 ? (
+            <span className="text-muted-foreground text-xs tabular-nums" title={t("Running workers")}>
+              {t("{count} workers", { count: task.in_flight })}
+            </span>
+          ) : null}
+        </div>
       </TableCell>
       <TableCell className="text-muted-foreground text-center text-xs tabular-nums">
         {typeof task.goals_total === "number" && task.goals_total > 0 ? (
@@ -1295,13 +1299,6 @@ const TaskRow = React.memo(function TaskRow({
           );
         })()}
       </TableCell>
-      <TableCell className="text-center text-xs tabular-nums">
-        {task.in_flight && task.in_flight > 0 ? (
-          <span className="text-foreground font-medium">{task.in_flight}</span>
-        ) : (
-          <span className="text-muted-foreground">0</span>
-        )}
-      </TableCell>
       <TableCell className="text-muted-foreground text-right text-xs whitespace-nowrap tabular-nums">
         {fmtDateTime(task.created_unix)}
       </TableCell>
@@ -1329,16 +1326,11 @@ const TaskRow = React.memo(function TaskRow({
         }
       >
         {task.tokens ? (
-          <span className="text-muted-foreground">
-            {t("In")} <span className="text-foreground">{fmtTokens(task.tokens.input_tokens)}</span>
-            {" · "}
-            {t("Cache")} <span className="text-foreground">{fmtTokens(task.tokens.cache_read_tokens)}</span>
-            {" · "}
-            {t("Out")}{" "}
-            <span className="text-foreground">{fmtTokens(task.tokens.output_tokens)}</span>
+          <span className="text-foreground">
+            {fmtTokens(task.tokens.input_tokens + task.tokens.cache_read_tokens + task.tokens.output_tokens)}
           </span>
         ) : (
-          "—"
+          <span className="text-muted-foreground">—</span>
         )}
       </TableCell>
       <TableCell className="sticky right-0 z-10 bg-card text-right shadow-[-1px_0_0_0_hsl(var(--border))] group-hover:bg-muted/50">
