@@ -385,14 +385,14 @@ function SessionItem({
   return (
     <div
       className={cn(
-        "group/session flex w-full items-center rounded-md transition-colors",
-        active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50",
+        "group/session flex w-full items-center rounded-lg transition-colors duration-200",
+        active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/80 hover:bg-foreground/[0.04] hover:text-foreground",
       )}
     >
       <button
         type="button"
         onClick={onClick}
-        className="flex min-w-0 flex-1 items-center gap-1 px-2 py-1.5 text-left text-sm"
+        className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left text-[13px]"
       >
         {icon ?? <span className="size-3.5 shrink-0" />}
         {s.intent_id && (
@@ -406,7 +406,11 @@ function SessionItem({
           </Badge>
         )}
         <span
-          className={cn("min-w-0 flex-1 truncate text-sm font-medium", deleted && "text-muted-foreground line-through")}
+          className={cn(
+            "min-w-0 flex-1 truncate text-[13px]",
+            active ? "font-medium" : "font-normal",
+            deleted && "text-muted-foreground line-through",
+          )}
         >
           {displayTitle}
         </span>
@@ -1594,7 +1598,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
         )}
       >
         {/* Left: session list */}
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="border-b px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -1675,7 +1679,8 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
             id="session-list-panel"
             type="auto"
             className={cn(
-              "min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!",
+              // Scrollbar hidden: the list still scrolls with wheel, trackpad or keyboard.
+              "min-h-0 flex-1 [&_[data-slot=scroll-area-scrollbar]]:hidden [&_[data-slot=scroll-area-viewport]>div]:block!",
               !listOpen && "max-lg:hidden",
             )}
           >
@@ -1766,7 +1771,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
               : activeDisplayTitle
           }
         >
-          <div className="flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden rounded-lg border bg-card">
+          <div className="flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:px-4 sm:py-2.5">
               {(() => {
                 const isWorker = active.role === "worker";
@@ -1907,7 +1912,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
             out the width and defeat the truncation below — the transcript wraps to
             the panel instead of overflowing horizontally. */}
             <ScrollArea type="auto" className="min-h-0 min-w-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
-              <div className="min-w-0 max-w-full p-4" ref={contentRef}>
+              <div className="mx-auto w-full min-w-0 max-w-3xl px-4 py-4" ref={contentRef}>
                 {activeState?.loadingMore && (
                   <div className="flex items-center justify-center gap-2 pb-2 text-xs text-muted-foreground">
                     <Loader2Icon className="size-3.5 animate-spin" />
@@ -1950,7 +1955,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
               </div>
             </ScrollArea>
             {isMain ? (
-              <div className="border-t p-3">
+              <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-1 pb-3">
                 {attachments.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {attachments.map((a) => (
@@ -1981,7 +1986,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                   className="hidden"
                   onChange={(e) => void pickFiles(e.target.files)}
                 />
-                <InputGroup className="min-h-9 has-disabled:opacity-100">
+                <InputGroup className="min-h-9 rounded-2xl border-border bg-card px-1 pt-1 shadow-sm transition-[border-color,box-shadow] duration-300 has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:border-foreground/20 has-[[data-slot=input-group-control]:focus-visible]:shadow-md has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card">
                   <MentionTextarea
                     inputGroup
                     rows={1}
@@ -1999,7 +2004,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                       e.preventDefault();
                       send();
                     }}
-                    className="max-h-36 min-h-9 overflow-y-auto"
+                    className="max-h-36 min-h-9 overflow-y-auto bg-transparent! shadow-none!"
                   />
                   <InputGroupAddon align="block-end">
                     <InputGroupButton
@@ -2019,7 +2024,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                     )}
                     {mainBusy ? (
                       <InputGroupButton
-                        className="ml-auto"
+                        className="ml-auto rounded-full"
                         size="icon-xs"
                         variant="destructive"
                         onClick={stop}
@@ -2031,7 +2036,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                       </InputGroupButton>
                     ) : (
                       <InputGroupButton
-                        className="ml-auto"
+                        className="ml-auto rounded-full"
                         size="icon-xs"
                         variant="default"
                         onClick={send}
@@ -2048,8 +2053,8 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
             ) : active.role === "worker" &&
               !active.inherited &&
               (active.status === "running" || active.status === "paused") ? (
-              <div className="border-t p-3">
-                <InputGroup className="min-h-9 has-disabled:opacity-100">
+              <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pt-1 pb-3">
+                <InputGroup className="min-h-9 rounded-2xl border-border bg-card px-1 pt-1 shadow-sm transition-[border-color,box-shadow] duration-300 has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:border-foreground/20 has-[[data-slot=input-group-control]:focus-visible]:shadow-md has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-card">
                   <MentionTextarea
                     inputGroup
                     rows={1}
@@ -2069,7 +2074,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                     }}
                     disabled={workerMessageSending}
                     aria-invalid={workerMessageCharCount(workerMessage) > MAX_WORKER_MESSAGE_CHARS}
-                    className="max-h-36 min-h-9 overflow-y-auto"
+                    className="max-h-36 min-h-9 overflow-y-auto bg-transparent! shadow-none!"
                   />
                   <InputGroupAddon align="block-end">
                     <span
@@ -2087,7 +2092,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                     )}
                     {active.status === "running" ? (
                       <InputGroupButton
-                        className="ml-auto"
+                        className="ml-auto rounded-full"
                         size="icon-xs"
                         variant="destructive"
                         onClick={() => void controlWorker(active, "pause")}
@@ -2119,6 +2124,7 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
                           )}
                         </InputGroupButton>
                         <InputGroupButton
+                          className="rounded-full"
                           size="icon-xs"
                           variant="default"
                           onClick={sendWorkerChat}
