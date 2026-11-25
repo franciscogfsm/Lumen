@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CrosshairIcon,
   Flag,
+  BrainIcon,
   MessageSquare,
   PaperclipIcon,
   ShieldAlertIcon,
@@ -609,8 +610,10 @@ function MessageBlock({
   const isError = group.steps.some((s) => s.is_error);
   const body = (speak.length ? speak : group.steps).map((s) => s.summary).join("  ") || "…";
   const { shown: bodyShown, typing } = useTypewriter(body, stream);
-  const Icon = isError ? Flag : MessageSquare;
-  const tone = isError ? "text-red-600 dark:text-red-400" : "text-foreground";
+  // a row that is only reasoning reads as a quiet "Thinking" line, not as a message
+  const thinkingOnly = speak.length === 0 && hasThinking;
+  const Icon = isError ? Flag : thinkingOnly ? BrainIcon : MessageSquare;
+  const tone = isError ? "text-red-600 dark:text-red-400" : thinkingOnly ? "text-muted-foreground" : "text-foreground";
 
   const detailKey = group.steps.map((s) => s.seq).join(",");
   React.useEffect(() => {
@@ -659,8 +662,11 @@ function MessageBlock({
         <Icon className={"size-3.5 shrink-0 " + tone} />
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
         <span className={"min-w-0 flex-1 truncate " + tone + (typing ? " lumen-streaming-inline" : "")}>
-          {bodyShown}
-          {hasThinking && <span className="ml-1 text-[10px] text-muted-foreground">· {t("includes thinking")}</span>}
+          {thinkingOnly && <span className="mr-1.5 font-medium text-foreground/70">{t("Thinking")}</span>}
+          {!(thinkingOnly && open) && bodyShown}
+          {hasThinking && !thinkingOnly && (
+            <span className="ml-1 text-[10px] text-muted-foreground">· {t("includes thinking")}</span>
+          )}
         </span>
       </button>
       {open && <DetailSections sections={detail ?? undefined} />}

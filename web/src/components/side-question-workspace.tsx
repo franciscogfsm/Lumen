@@ -41,7 +41,13 @@ const preparationLabels = {
 export function SideQuestionButton({ side }: { side: SideQuestions }) {
   if (!side.enabled) return null;
   return (
-    <Button variant="outline" size="sm" onClick={() => side.setOpen(true)} title={t("/btw side question")}>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+      onClick={() => side.setOpen(true)}
+      title={t("/btw side question")}
+    >
       <MessageCircleQuestionIcon data-icon="inline-start" />
       {t("Side question")}
     </Button>

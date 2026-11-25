@@ -805,36 +805,40 @@ function ChatView({
   return (
     <SideQuestionWorkspace side={side} label={agent?.name ?? conv.agent_key} composerLayout="inline">
       {/* header: which agent + live + token meta */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
-        <AgentGlyph className="text-muted-foreground size-4 shrink-0" />
-        <span className="min-w-0 max-w-48 truncate text-sm font-medium">{agent?.name ?? conv.agent_key}</span>
-        <span className="text-muted-foreground hidden shrink-0 font-mono text-xs sm:inline">{conv.agent_key}</span>
-        {agent && !agent.builtin && (
-          <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-            {t("Custom")}
-          </Badge>
-        )}
-        {agent?.description && (
-          <span className="text-muted-foreground min-w-0 truncate text-xs">{agent.description}</span>
-        )}
-        {running && <LiveBadge />}
-        <SideQuestionButton side={side} />
-        <div className="text-muted-foreground ml-auto flex min-w-0 max-w-full items-center justify-end gap-x-3 gap-y-1 text-xs max-sm:w-full max-sm:flex-wrap">
-          {tokenTotal.turns > 0 && (
-            <span title={t("Agent loop turns (model calls)")} className="tabular-nums">
-              {t("{count} turns", { count: tokenTotal.turns })}
-            </span>
+      <div className="flex h-12 min-w-0 shrink-0 items-center gap-3 border-b border-border/60 px-4">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted">
+          <AgentGlyph className="size-3.5" />
+        </span>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="shrink-0 truncate text-sm font-semibold">{agent?.name ?? conv.agent_key}</span>
+          {agent && !agent.builtin && (
+            <Badge variant="outline" className="shrink-0 self-center px-1.5 py-0 text-[10px]">
+              {t("Custom")}
+            </Badge>
           )}
-          {tokenTotal.any && (
-            <span title={t("input / cache(read) / output tokens")} className="min-w-0 truncate tabular-nums">
-              {t("input {input} · cache {cache} · output {output}", {
-                input: fmtTokens(tokenTotal.i),
-                cache: fmtTokens(tokenTotal.cr),
-                output: fmtTokens(tokenTotal.o),
-              })}
+          {agent?.description && (
+            <span className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline" title={agent.description}>
+              {agent.description}
             </span>
           )}
         </div>
+        {running && <LiveBadge />}
+        {tokenTotal.any && (
+          <span
+            className="hidden shrink-0 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground tabular-nums sm:inline"
+            title={[
+              t("{count} turns", { count: tokenTotal.turns }),
+              t("input {input} · cache {cache} · output {output}", {
+                input: fmtTokens(tokenTotal.i),
+                cache: fmtTokens(tokenTotal.cr),
+                output: fmtTokens(tokenTotal.o),
+              }),
+            ].join("\n")}
+          >
+            {fmtTokens(tokenTotal.i)} ↑ · {fmtTokens(tokenTotal.o)} ↓
+          </span>
+        )}
+        <SideQuestionButton side={side} />
       </div>
 
       <ApprovalExecutionFocus focus={approvalFocus} history={focusHistory} />
