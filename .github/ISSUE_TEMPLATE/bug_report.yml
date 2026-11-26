@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in Lumen does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Never include real target data, credentials or unredacted evidence. Use placeholders.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open ...\n2. Click ...\n3. See ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "e.g. 1e379ad"
+    validations:
+      required: true
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: How do you run Lumen
+      options: [Docker Compose, Binary / systemd, Dev server]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Redact hosts, tokens and keys.
