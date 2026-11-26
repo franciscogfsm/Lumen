@@ -1,0 +1,332 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Lumen promo</title>
+<!-- Deterministic motion timeline: render(t) draws the frame at t seconds. Rendered by render.mjs. -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#040405}
+body{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;inset:0;overflow:hidden}
+.blob{position:absolute;width:1500px;height:1500px;border-radius:50%;left:0;top:0}
+.layer{position:absolute;inset:0}
+.cam{position:absolute;left:0;top:0;width:1560px;height:975px;transform-origin:0 0}
+.win{position:absolute;inset:0;border-radius:22px;overflow:hidden;background:#000;
+  box-shadow:0 50px 140px rgba(0,0,0,.75),0 0 0 1.5px rgba(255,255,255,.14),0 0 90px rgba(80,140,255,.14)}
+.win img{width:100%;height:100%;display:block}
+.sheen{position:absolute;top:-50%;left:0;width:28%;height:200%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent)}
+.cap{position:absolute;left:0;right:0;bottom:64px;text-align:center;font-size:84px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.big{position:absolute;left:0;right:0;text-align:center;font-weight:800;letter-spacing:-.04em;line-height:1}
+.w{display:inline-block;white-space:pre}
+.hl{background:linear-gradient(100deg,#ffffff 0%,#a9ccff 45%,#c7a8ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#shade{position:absolute;left:0;right:0;bottom:0;height:520px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.92))}
+#vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}
+.tile{position:absolute;border-radius:28%;overflow:hidden}
+.pill{display:inline-flex;align-items:center;gap:12px;padding:14px 28px;border-radius:999px;font-size:30px;font-weight:600;
+  background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.25)}
+.col{position:absolute;top:0;display:flex;flex-direction:column;gap:30px}
+.col img{width:560px;height:350px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.12)}
+#cursor{position:absolute;left:0;top:0;width:44px;height:44px;transform-origin:4px 4px}
+.ripple{position:absolute;border-radius:50%;border:3px solid rgba(255,255,255,.9)}
+</style></head>
+<body><div id="stage"></div>
+<script>
+const W = 1560, H = 975;
+const E = {
+  lin: x => x,
+  out3: x => 1 - (1 - x) ** 3,
+  out5: x => 1 - (1 - x) ** 5,
+  in3: x => x ** 3,
+  inOut: x => x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2,
+  spring: x => 1 - Math.exp(-6 * x) * Math.cos(11 * x),
+};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const p = (t, a, b, e = E.lin) => e(clamp((t - a) / (b - a)));
+const lerp = (a, b, x) => a + (b - a) * x;
+const $ = (html, parent = stage) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const el = d.firstChild; parent.appendChild(el); return el; };
+const stage = document.getElementById('stage');
+const SFX = [];   // audio cue sheet, read by render.mjs -> audio.py
+const sfx = (type, t, extra = {}) => SFX.push({ type, t: +t.toFixed(3), ...extra });
+const renderers = [];
+const on = fn => renderers.push(fn);
+
+// ---------- keyframed camera tracks ----------
+const CAM0 = { cx: .5, cy: .5, s: 1, rx: 0, ry: 0, rz: 0, o: 1, blur: 0 };
+function track(keys) {  // keys: [time, partialProps, easeToNext]; each key inherits the previous one
+  let prev = { ...CAM0 };
+  return keys.map(([t, v, e]) => (prev = { ...prev, ...v }, [t, prev, e || E.inOut]));
+}
+function sample(tr, t) {
+  if (t <= tr[0][0]) return tr[0][1];
+  for (let i = 0; i < tr.length - 1; i++) {
+    const [t0, v0, e] = tr[i], [t1, v1] = tr[i + 1];
+    if (t <= t1) { const x = e(clamp((t - t0) / (t1 - t0))); const o = {}; for (const k in v0) o[k] = lerp(v0[k], v1[k], x); return o; }
+  }
+  return tr.at(-1)[1];
+}
+function makeWin(src, keys, layer = stage, sheenAt) {
+  const cam = $(`<div class="cam"><div class="win"><img src="${src}"><div class="sheen"></div></div></div>`, layer);
+  const win = cam.firstChild, sheen = win.lastChild, tr = track(keys);
+  const t0 = tr[0][0], t1 = tr.at(-1)[0];
+  const w = { cam, win, img: win.firstChild };
+  on(t => {
+    const vis = t >= t0 && t <= t1; cam.style.display = vis ? '' : 'none'; if (!vis) return;
+    const c = sample(tr, t);
+    cam.style.transform = `translate(${960 - c.s * c.cx * W}px,${540 - c.s * c.cy * H}px) scale(${c.s})`;
+    win.style.transform = `perspective(2000px) rotateX(${c.rx}deg) rotateY(${c.ry}deg) rotateZ(${c.rz}deg)`;
+    cam.style.opacity = c.o;
+    cam.style.filter = c.blur > .05 ? `blur(${c.blur}px)` : '';
+    const sx = sheenAt == null ? -1 : p(t, sheenAt, sheenAt + .9, E.inOut);
+    sheen.style.transform = `translateX(${lerp(-60, 420, sx)}%) skewX(-20deg)`;
+  });
+  return w;
+}
+
+// ---------- words ----------
+function words(text, cls, parent, style = '') {
+  const el = $(`<div class="${cls}" style="${style}"></div>`, parent);
+  // *word* = gradient highlight
+  const spans = text.split(' ').map((tok, i, a) => {
+    const hl = tok.startsWith('*'); const s = document.createElement('span');
+    s.className = 'w' + (hl ? ' hl' : ''); s.textContent = tok.replace(/\*/g, '') + (i < a.length - 1 ? ' ' : '');
+    el.appendChild(s); return s;
+  });
+  return { el, spans };
+}
+function caption(text, tIn, tOut, parent = stage, stagger = .075) {
+  const { spans } = words(text, 'cap', parent);
+  spans.forEach((s, i) => sfx('tick', tIn + i * stagger, { n: i }));
+  on(t => spans.forEach((s, i) => {
+    const ti = tIn + i * stagger, x = p(t, ti, ti + .5, E.out5), y = p(t, tOut - .28, tOut, E.in3);
+    s.style.opacity = x * (1 - y);
+    s.style.transform = `translateY(${(1 - x) * 46 - y * 30}px)`;
+    const b = (1 - x) * 12 + y * 10; s.style.filter = b > .05 ? `blur(${b}px)` : '';
+  }));
+}
+function popWords(spans, times, tOut) {
+  spans.forEach((s, i) => sfx('tick', times[i], { n: i }));
+  on(t => spans.forEach((s, i) => {
+    const ti = times[i], x = p(t, ti, ti + .55), y = p(t, tOut - .25, tOut, E.in3);
+    s.style.opacity = p(t, ti, ti + .1) * (1 - y);
+    s.style.transform = `translateY(${-y * 90}px) scale(${t < ti ? 1.5 : lerp(1.5, 1, E.spring(x))})`;
+    const b = (1 - p(t, ti, ti + .22)) * 16 + y * 14; s.style.filter = b > .05 ? `blur(${b}px)` : '';
+  }));
+}
+const ICON = (id) => `<svg viewBox="0 0 128 128" width="100%" height="100%">
+  <defs><linearGradient id="bg${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2e"/><stop offset="1" stop-color="#050506"/></linearGradient>
+  <linearGradient id="sh${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <clipPath id="cl${id}"><rect x="4" y="4" width="120" height="120" rx="28"/></clipPath></defs>
+  <g class="tileg"><rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg${id})" stroke="#3a3a3f"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sh${id})"/></g>
+  <g transform="translate(25.6 25.6) scale(3.2)">
+    <circle class="ring" cx="12" cy="12" r="9.25" fill="none" stroke="#fafafa" stroke-width="1.5" stroke-dasharray="58.12" transform="rotate(-90 12 12)"/>
+    <path class="moon" fill="#fafafa" d="M12 2.75a9.25 9.25 0 0 1 0 18.5a5.25 9.25 0 0 0 0-18.5Z"/>
+  </g>
+  <g clip-path="url(#cl${id})"><rect class="shine" x="-60" y="-20" width="40" height="170" fill="#fff" opacity=".22" transform="skewX(-20)"/></g>
+</svg>`;
+
+// ---------- background ----------
+const blobs = [['#0a84ff', .20], ['#8b5cf6', .18], ['#14b8a6', .10]].map(([c, a]) =>
+  $(`<div class="blob" style="background:radial-gradient(circle,${c} 0%,transparent 62%);opacity:${a}"></div>`));
+on(t => blobs.forEach((b, i) => {
+  const x = 960 + Math.sin(t * .35 + i * 2.1) * 520 - 750, y = 540 + Math.cos(t * .28 + i * 1.3) * 300 - 750;
+  b.style.transform = `translate(${x}px,${y}px) scale(${1 + .15 * Math.sin(t * .5 + i)})`;
+}));
+
+// ---------- 1. intro: icon draws, wordmark rises (0 - 2.75) ----------
+const intro = $(`<div class="layer"></div>`);
+const icon = $(`<div style="position:absolute;left:620px;top:430px;width:220px;height:220px">${ICON('a')}</div>`, intro);
+const burst = $(`<div style="position:absolute;left:730px;top:540px;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle,rgba(170,200,255,.9),transparent 70%)"></div>`, intro);
+const title = $(`<div style="position:absolute;left:880px;top:540px;font-size:176px;font-weight:700;letter-spacing:-.045em;line-height:1"></div>`, intro);
+const letters = [...'Lumen'].map(ch => { const s = document.createElement('span'); s.className = 'w'; s.textContent = ch; title.appendChild(s); return s; });
+sfx('shimmer', .15, { soft: 1 }); sfx('impact', 1.0); sfx('shimmer', 1.55);
+letters.forEach((_, i) => sfx('tick', 1.45 + i * .06, { n: i }));
+sfx('whoosh', 2.55);
+function animIcon(root, t, t0) { // ring draws, moon slides in, tile springs, shine sweeps
+  root.querySelector('.ring').style.strokeDashoffset = 58.12 * (1 - p(t, t0 + .15, t0 + .95, E.out3));
+  const m = p(t, t0 + .85, t0 + 1.2, E.out5);
+  const moon = root.querySelector('.moon'); moon.style.opacity = m; moon.style.transform = `translateX(${(1 - m) * -6}px)`;
+  const tg = root.querySelector('.tileg'), k = p(t, t0 + .95, t0 + 1.6);
+  tg.style.opacity = p(t, t0 + .95, t0 + 1.15); tg.style.transformOrigin = '64px 64px';
+  tg.style.transform = `scale(${t < t0 + .95 ? .6 : lerp(.6, 1, E.spring(k))})`;
+  root.querySelector('.shine').setAttribute('x', lerp(-60, 190, p(t, t0 + 1.5, t0 + 2.0, E.inOut)));
+}
+on(t => {
+  intro.style.display = t < 2.8 ? '' : 'none'; if (t >= 2.8) return;
+  animIcon(icon, t, 0);
+  const mv = p(t, 1.25, 1.9, E.inOut);
+  icon.style.transform = `translateX(${lerp(230, 0, mv)}px) scale(${lerp(1.15, 1, mv)})`;
+  const bx = p(t, 1.0, 1.7, E.out3); burst.style.transform = `translate(${lerp(230, 0, mv) - 5}px,-5px) scale(${bx * 160})`; burst.style.opacity = (1 - bx) * (t > 1 ? .7 : 0);
+  letters.forEach((s, i) => {
+    const ti = 1.45 + i * .06, x = p(t, ti, ti + .5, E.out5);
+    s.style.opacity = x; s.style.transform = `translateY(${(1 - x) * 70 - 88}px)`;
+    s.style.filter = x < 1 ? `blur(${(1 - x) * 14}px)` : '';
+  });
+  const y = p(t, 2.45, 2.78, E.in3);
+  intro.style.opacity = 1 - y; intro.style.transform = `scale(${1 + y * .25})`; intro.style.filter = y > 0 ? `blur(${y * 16}px)` : '';
+});
+
+// ---------- 2. kinetic tagline (2.75 - 5.0) ----------
+const kin = $(`<div class="layer"></div>`);
+const L1 = words('The AI pentest console', 'big', kin, 'top:330px;font-size:132px');
+const L2 = words('that finally looks', 'big', kin, 'top:480px;font-size:132px;color:rgba(255,255,255,.55)');
+const L3 = words('as *good* as it *works.*', 'big', kin, 'top:630px;font-size:132px');
+popWords(L1.spans, [2.8, 2.95, 3.1, 3.25], 5.0);
+popWords(L2.spans, [3.5, 3.65, 3.8], 5.0);
+popWords(L3.spans, [4.0, 4.12, 4.24, 4.36, 4.48], 5.0);
+sfx('riser', 4.0, { end: 5.72 });
+on(t => kin.style.display = t > 2.7 && t < 5.05 ? '' : 'none');
+
+// ---------- screenshot scenes ----------
+const shots = $(`<div class="layer"></div>`);
+const D = 'assets/dark/', L = '../screenshots/';
+const whipOut = (t, v = {}) => [t, { cx: 2.1, blur: 30, ...v }, E.in3];
+// dashboard (4.85 - 9.3)
+makeWin(D + 'dashboard.png', [
+  [4.85, { cy: -.4, s: .62, rx: 48, rz: -7, o: 0, blur: 8 }, E.out5],
+  [5.75, { cy: .5, s: 1, rx: 0, rz: 0, o: 1, blur: 0 }],
+  [6.5, { s: 1.03 }], [7.3, { cx: .59, cy: .15, s: 1.55 }], [8.1, { cx: .62, cy: .16, s: 1.62 }],
+  [8.85, { cx: .79, cy: .52, s: 1.4 }], [9.05, {}], whipOut(9.3),
+], shots, 5.6);
+sfx('whoosh', 4.85); sfx('impact', 5.75);
+// chat (9.2 - 12.8)
+makeWin(L + 'chat.png', [
+  [9.2, { cx: -1.1, blur: 30 }, E.out5], [9.6, { cx: .5, blur: 0 }], [10.2, { s: 1.03 }],
+  [11.0, { cx: .69, cy: .31, s: 1.75 }], [12.0, { cx: .7, cy: .52, s: 1.65 }], [12.55, { cx: .71, cy: .54, s: 1.7 }], whipOut(12.8),
+], shots);
+sfx('whoosh', 9.25);
+// findings list, then the finding detail flies over it (12.7 - 16.3)
+makeWin(D + 'findings.png', [
+  [12.7, { cx: -1.1, blur: 30 }, E.out5], [13.1, { cx: .5, blur: 0 }], [14.15, { cx: .55, cy: .42, s: 1.14 }, E.out3],
+  [14.7, { cx: .5, cy: .5, s: .84, o: .3, blur: 7 }], [16.0, { s: .82 }], [16.3, { o: 0 }],
+], shots);
+makeWin(L + 'finding-detail.png', [
+  [14.25, { cy: -.6, s: .92, rx: 42, o: 0 }, E.out5], [14.85, { cy: .5, s: 1, rx: 0, o: 1 }], [15.15, {}],
+  [15.85, { cx: .47, cy: .36, s: 1.65 }], [16.05, { cx: .475, s: 1.67 }], whipOut(16.3),
+], shots, 14.6);
+sfx('whoosh', 12.75); sfx('whoosh', 14.25, { soft: 1 }); sfx('thud', 14.85);
+// report, tilted 3D scroll (16.2 - 19.8)
+makeWin(L + 'report.png', [
+  [16.2, { cx: .55, cy: -.45, s: .95, rx: 50, ry: -10, o: 0, blur: 10 }, E.out5],
+  [16.85, { cy: .3, s: 1.15, rx: 14, ry: -12, o: 1, blur: 0 }], [19.45, { cy: .74, s: 1.22, rx: 9, ry: -7 }], whipOut(19.8),
+], shots, 16.7);
+sfx('whoosh', 16.25);
+// traffic (19.7 - 22.3)
+makeWin(D + 'traffic.png', [
+  [19.7, { cx: -1.1, blur: 30 }, E.out5], [20.1, { cx: .5, blur: 0 }], [20.4, {}],
+  [21.2, { cx: .6, cy: .6, s: 1.55 }], [22.0, { cx: .62, cy: .74, s: 1.6 }], whipOut(22.3),
+], shots);
+sfx('whoosh', 19.75);
+// theme toggle: dark -> light -> dark via circular reveal from the sun button (22.2 - 25.6)
+const themeKeys = [[22.2, { cx: -1.1, blur: 30 }, E.out5], [22.6, { cx: .5, blur: 0 }], [25.2, {}, E.in3], [25.6, { s: .35, o: 0, blur: 6 }]];
+makeWin(D + 'dashboard.png', themeKeys, shots);
+const light = makeWin(L + 'dashboard.png', themeKeys, shots);
+sfx('whoosh', 22.25); sfx('whoosh', 25.25);
+on(t => {
+  const r = 1900 * (p(t, 23.25, 23.95, E.out3) - p(t, 24.75, 25.3, E.inOut));
+  light.win.style.clipPath = `circle(${r}px at ${.97 * W}px ${.035 * H}px)`;
+});
+const cursor = $(`<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 11.5-6.6.9 3.9 7.4-3 1.5-3.9-7.5L4 20z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>`);
+const ripples = [23.25, 24.75].map(tc => [tc, $(`<div class="ripple"></div>`)]);
+ripples.forEach(([tc]) => { sfx('click', tc); sfx('shimmer', tc + .05, { soft: 1 }); });
+on(t => {
+  const vis = t > 22.7 && t < 25.25; cursor.style.display = vis ? '' : 'none';
+  const tx = 1693, ty = 87;
+  let x = lerp(1340, tx, p(t, 22.75, 23.2, E.inOut)), y = lerp(660, ty, p(t, 22.75, 23.2, E.inOut));
+  const away = p(t, 23.6, 24.2, E.inOut) - p(t, 24.25, 24.7, E.inOut);
+  x += away * -70; y += away * 90;
+  const press = Math.max(...ripples.map(([tc]) => 1 - Math.abs(t - tc) / .08).map(v => clamp(v)));
+  cursor.style.opacity = p(t, 22.7, 22.9) * (1 - p(t, 25.0, 25.25));
+  cursor.style.transform = `translate(${x - 4}px,${y - 4}px) scale(${1 - press * .18})`;
+  ripples.forEach(([tc, el]) => {
+    const k = p(t, tc, tc + .55, E.out3); el.style.display = t > tc && k < 1 ? '' : 'none';
+    const s = 10 + k * 110; el.style.width = el.style.height = s + 'px';
+    el.style.transform = `translate(${tx - s / 2}px,${ty - s / 2}px)`; el.style.opacity = 1 - k;
+  });
+});
+
+// ---------- 9. wall of screens (25.3 - 28.75) ----------
+const wall = $(`<div class="layer"><div id="wallin" style="position:absolute;left:960px;top:540px;width:0;height:0"></div></div>`);
+const wallIn = wall.firstChild;
+const pool = ['dashboard', 'chat', 'findings', 'finding-detail', 'report', 'traffic'];
+const wallSrc = i => (i % 2 ? D : L) + pool[(i * 5) % pool.length] + '.png';
+const cols = [...Array(7)].map((_, j) => {
+  const c = $(`<div class="col" style="left:${(j - 3.5) * 590}px"></div>`, wallIn);
+  for (let k = 0; k < 6; k++) $(`<img src="${wallSrc(j * 6 + k + j)}">`, c);
+  return c;
+});
+const wallDim = $(`<div class="layer" style="background:radial-gradient(ellipse at center,rgba(0,0,0,.62),rgba(0,0,0,.25))"></div>`, wall);
+const WT = words('Self-hosted. Open source. *Yours.*', 'big', wall, 'top:475px;font-size:128px');
+popWords(WT.spans, [26.0, 26.25, 26.75, 27.0, 27.5], 28.6);
+sfx('riser', 27.3, { end: 28.72 });
+on(t => {
+  const vis = t > 25.25 && t < 28.8; wall.style.display = vis ? '' : 'none'; if (!vis) return;
+  const ein = p(t, 25.25, 26.1, E.out5), eout = p(t, 28.35, 28.75, E.in3);
+  wall.style.opacity = p(t, 25.25, 25.5) * (1 - eout);
+  wall.style.filter = eout > 0 ? `blur(${eout * 20}px)` : '';
+  wallIn.style.transform = `perspective(2600px) rotateX(32deg) rotateZ(-16deg) scale(${lerp(1.8, 1, ein) * (1 + eout * .35)})`;
+  cols.forEach((c, j) => c.style.transform = `translateY(${-1150 + (j % 2 ? 1 : -1) * (t - 25.25) * 120}px)`);
+  wallDim.style.opacity = p(t, 25.7, 26.1);
+});
+
+// ---------- 10. end card (28.75 - 33.5) ----------
+const end = $(`<div class="layer"></div>`);
+const eIcon = $(`<div style="position:absolute;left:600px;top:250px;width:200px;height:200px">${ICON('b')}</div>`, end);
+const eTitle = $(`<div style="position:absolute;left:840px;top:350px;font-size:170px;font-weight:700;letter-spacing:-.045em;line-height:1"></div>`, end);
+const eLetters = [...'Lumen'].map(ch => { const s = document.createElement('span'); s.className = 'w'; s.textContent = ch; eTitle.appendChild(s); return s; });
+const eTag = words('The AI pentest console that finally looks *as good as it works.*', 'big', end, 'top:520px;font-size:50px;font-weight:600;letter-spacing:-.02em');
+const pillsRow = $(`<div style="position:absolute;left:0;right:0;top:625px;display:flex;justify-content:center;gap:18px"></div>`, end);
+const pills = ['Self-hosted', 'Open source · AGPL-3.0', 'Docker Compose', 'No telemetry from us'].map(s => $(`<div class="pill">${s}</div>`, pillsRow));
+const url = $(`<div style="position:absolute;left:0;right:0;top:770px;text-align:center"><span class="pill" style="font-size:44px;padding:20px 40px;font-family:Consolas,'Cascadia Mono',monospace;font-weight:500"></span></div>`, end).firstChild;
+const URL_TEXT = 'github.com/franciscogfsm/Lumen';
+const star = $(`<div style="position:absolute;left:0;right:0;top:895px;text-align:center;font-size:34px;font-weight:600;color:#ffd66b">★ Star it. Try it. Break things (legally).</div>`, end);
+sfx('impact', 28.75, { big: 1 }); sfx('shimmer', 29.6);
+eLetters.forEach((_, i) => sfx('tick', 28.95 + i * .05, { n: i }));
+pills.forEach((_, i) => sfx('pop', 30.2 + i * .14, { n: i }));
+for (let i = 0; i < URL_TEXT.length; i += 2) sfx('key', 30.9 + i * .03);
+sfx('pop', 32.0, { n: 5 });
+on(t => {
+  const vis = t > 28.7; end.style.display = vis ? '' : 'none'; if (!vis) return;
+  animIcon(eIcon, t, 28.1);
+  eIcon.style.transform = `scale(${lerp(.4, 1, E.spring(p(t, 28.75, 29.6)))})`; eIcon.style.opacity = p(t, 28.75, 28.85);
+  eLetters.forEach((s, i) => {
+    const ti = 28.95 + i * .05, x = p(t, ti, ti + .5, E.out5);
+    s.style.opacity = x; s.style.transform = `translateY(${(1 - x) * 70}px)`; s.style.filter = x < 1 ? `blur(${(1 - x) * 14}px)` : '';
+  });
+  eTag.spans.forEach((s, i) => { const ti = 29.5 + i * .045, x = p(t, ti, ti + .45, E.out5); s.style.opacity = x; s.style.transform = `translateY(${(1 - x) * 30}px)`; });
+  pills.forEach((el, i) => { const ti = 30.2 + i * .14, x = p(t, ti, ti + .6); el.style.opacity = p(t, ti, ti + .1); el.style.transform = `scale(${t < ti ? 0 : lerp(.5, 1, E.spring(x))})`; });
+  const n = Math.floor(clamp((t - 30.9) / .03, 0, URL_TEXT.length));
+  url.textContent = URL_TEXT.slice(0, n) + (t > 30.85 && Math.floor(t * 2.5) % 2 ? '▍' : ' ');
+  url.parentNode.style.opacity = p(t, 30.8, 30.9);
+  const sx = p(t, 32.0, 32.5); star.style.opacity = p(t, 32.0, 32.1); star.style.transform = `scale(${t < 32 ? 0 : lerp(.6, 1, E.spring(sx))})`;
+  end.style.opacity = 1 - p(t, 33.0, 33.5, E.inOut);
+});
+
+// ---------- captions over screens ----------
+const capLayer = $(`<div class="layer"><div id="shade"></div></div>`);
+const shade = capLayer.firstChild;
+const CAPS = [
+  ['Liquid Glass. *Everywhere.*', 6.0, 8.95],
+  ['Talk to your agent. *Watch it work.*', 9.75, 12.5],
+  ['Findings → proof → *remediation.*', 13.25, 16.0],
+  ['Reports that *write themselves.*', 17.0, 19.45],
+  ['Every request. *Recorded.*', 20.3, 21.95],
+  ['Dark. Light. *Both gorgeous.*', 22.8, 25.1],
+];
+CAPS.forEach(([s, a, b]) => caption(s, a, b, capLayer));
+on(t => shade.style.opacity = Math.max(...CAPS.map(([, a, b]) => p(t, a - .3, a) * (1 - p(t, b - .2, b + .2)))));
+
+// ---------- finishing: vignette, impact flash + camera shake ----------
+$(`<div id="vignette"></div>`); const flash = $(`<div id="flash"></div>`);
+const IMPACTS = SFX.filter(s => s.type === 'impact').map(s => s.t);
+on(t => {
+  let sx = 0, sy = 0, f = 0;
+  for (const ti of IMPACTS) if (t >= ti) { const d = Math.exp(-(t - ti) * 9); sx += d * 16 * Math.sin((t - ti) * 73); sy += d * 12 * Math.cos((t - ti) * 61); f += Math.exp(-(t - ti) * 14) * .22; }
+  stage.style.transform = `translate(${sx}px,${sy}px)`; flash.style.opacity = f;
+});
+
+window.DURATION = 33.5;
+window.SFX = SFX;
+window.render = t => { for (const r of renderers) r(t); };
+window.ready = Promise.allSettled([...document.images].map(i => i.decode())).then(() => (render(0), true));
+</script></body></html>
