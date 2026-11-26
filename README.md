@@ -24,7 +24,10 @@
 
   <img src="docs/screenshots/dashboard.png" width="900" alt="Lumen dashboard with the Liquid Glass theme" />
 
-  <h3><a href="docs/promo/lumen-promo.mp4">▶ Watch the 40-second trailer</a></h3>
+  <br/><br/>
+  <a href="https://github.com/franciscogfsm/Lumen/raw/main/docs/promo/lumen-promo.mp4"><img src="docs/promo/lumen-teaser.gif" width="720" alt="Lumen trailer highlights" /></a>
+  <br/>
+  <sub><a href="https://github.com/franciscogfsm/Lumen/raw/main/docs/promo/lumen-promo.mp4">▶ Watch the full 40-second trailer with sound</a></sub>
 
   <p>
     <a href="#whats-new-in-lumen">What's new</a> ·
