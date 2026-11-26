@@ -302,6 +302,25 @@ function Composer({
   );
 }
 
+// The last LLM profile picked in chat, remembered per browser so a new chat starts on it.
+const LAST_PROFILE_KEY = "lumen.chat.llmProfileId";
+function readLastProfile(): number | null {
+  try {
+    const v = Number(localStorage.getItem(LAST_PROFILE_KEY));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+function rememberProfile(id: number | null) {
+  try {
+    if (id == null) localStorage.removeItem(LAST_PROFILE_KEY);
+    else localStorage.setItem(LAST_PROFILE_KEY, String(id));
+  } catch {
+    /* storage blocked: the choice just isn't remembered */
+  }
+}
+
 // LLMProfileRow shows the active LLM config below the composer and lets the user
 // switch it via a Popover. `selected` is the profile id or null for default.
 function LLMProfileRow({
@@ -406,7 +425,15 @@ function DraftChat({
   onStarted: (c: Conversation, pending?: { input?: string; attachments?: ChatAttachment[] }) => void;
 }) {
   const [agentKey, setAgentKey] = React.useState("");
-  const [llmProfileId, setLlmProfileId] = React.useState<number | null>(null);
+  const [storedProfileId, setStoredProfileId] = React.useState<number | null>(null);
+  React.useEffect(() => setStoredProfileId(readLastProfile()), []);
+  // A remembered profile that was since deleted falls back to the default instead of failing the send.
+  const llmProfileId =
+    storedProfileId != null && profiles.some((p) => Number(p.id) === storedProfileId) ? storedProfileId : null;
+  function setLlmProfileId(id: number | null) {
+    setStoredProfileId(id);
+    rememberProfile(id);
+  }
   const [input, setInput] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -559,6 +586,7 @@ function ChatView({
   async function changeProfile(id: number | null) {
     try {
       await api.updateConversationProfile(conv.id, id);
+      rememberProfile(id);
       onConvUpdated();
     } catch (e) {
       toast.error(t("Failed to switch LLM: {error}", { error: (e as Error).message }));
