@@ -11,23 +11,37 @@ body{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;col
 .cam{position:absolute;left:0;top:0;width:1560px;height:975px;transform-origin:0 0}
 .win{position:absolute;inset:0;border-radius:22px;overflow:hidden;background:#000;
   box-shadow:0 50px 140px rgba(0,0,0,.75),0 0 0 1.5px rgba(255,255,255,.14),0 0 90px rgba(80,140,255,.14)}
-.win img{width:100%;height:100%;display:block}
+.win>img{width:100%;height:100%;display:block}
 .sheen{position:absolute;top:-50%;left:0;width:28%;height:200%;pointer-events:none;
   background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent)}
 .cap{position:absolute;left:0;right:0;bottom:64px;text-align:center;font-size:84px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
 .big{position:absolute;left:0;right:0;text-align:center;font-weight:800;letter-spacing:-.04em;line-height:1}
-.w{display:inline-block;white-space:pre}
+/* padding keeps descenders (g, p, y) inside the background-clip:text box */
+.w{display:inline-block;white-space:pre;padding:0 .02em .2em;margin-bottom:-.2em}
 .hl{background:linear-gradient(100deg,#ffffff 0%,#a9ccff 45%,#c7a8ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 #shade{position:absolute;left:0;right:0;bottom:0;height:520px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.92))}
 #vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
 #flash{position:absolute;inset:0;background:#fff;opacity:0}
-.tile{position:absolute;border-radius:28%;overflow:hidden}
 .pill{display:inline-flex;align-items:center;gap:12px;padding:14px 28px;border-radius:999px;font-size:30px;font-weight:600;
   background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.25)}
 .col{position:absolute;top:0;display:flex;flex-direction:column;gap:30px}
 .col img{width:560px;height:350px;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.12)}
 #cursor{position:absolute;left:0;top:0;width:44px;height:44px;transform-origin:4px 4px}
 .ripple{position:absolute;border-radius:50%;border:3px solid rgba(255,255,255,.9)}
+.glass{position:absolute;border-radius:34px;padding:26px 34px;background:rgba(18,18,24,.42);
+  backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -20px 40px rgba(255,255,255,.04),0 30px 80px rgba(0,0,0,.55)}
+.glass .n{font-size:92px;font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.glass .l{font-size:28px;font-weight:600;color:rgba(255,255,255,.7);margin-top:8px}
+.lens{position:absolute;left:0;top:0;width:380px;height:380px;border-radius:50%;overflow:hidden;
+  box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.85),inset 6px 0 14px rgba(255,60,160,.25),inset -6px 0 14px rgba(0,170,255,.25),
+  inset 0 -24px 40px rgba(255,255,255,.35),0 30px 70px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.15)}
+.lens img{position:absolute;left:0;top:0;width:2808px;height:1755px}
+.lens::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 32% 22%,rgba(255,255,255,.55),rgba(255,255,255,0) 30%)}
+.tag{position:absolute;top:28px;padding:12px 26px;border-radius:999px;font-size:34px;font-weight:700;letter-spacing:-.02em}
+.wipe{position:absolute;left:0;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 30px 6px rgba(140,180,255,.9)}
+.wipe::after{content:"⟷";position:absolute;top:50%;left:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:#fff;color:#111;
+  font-size:40px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 </style></head>
 <body><div id="stage"></div>
 <script>
@@ -45,10 +59,12 @@ const p = (t, a, b, e = E.lin) => e(clamp((t - a) / (b - a)));
 const lerp = (a, b, x) => a + (b - a) * x;
 const $ = (html, parent = stage) => { const d = document.createElement('div'); d.innerHTML = html.trim(); const el = d.firstChild; parent.appendChild(el); return el; };
 const stage = document.getElementById('stage');
+// OFF shifts everything registered after it, so a scene can be inserted without retiming the rest.
+let OFF = 0;
 const SFX = [];   // audio cue sheet, read by render.mjs -> audio.py
-const sfx = (type, t, extra = {}) => SFX.push({ type, t: +t.toFixed(3), ...extra });
+const sfx = (type, t, extra = {}) => SFX.push({ type, t: +(t + OFF).toFixed(3), ...extra, ...(extra.end ? { end: extra.end + OFF } : {}) });
 const renderers = [];
-const on = fn => renderers.push(fn);
+const on = fn => { const o = OFF; renderers.push(t => fn(t - o)); };
 
 // ---------- keyframed camera tracks ----------
 const CAM0 = { cx: .5, cy: .5, s: 1, rx: 0, ry: 0, rz: 0, o: 1, blur: 0 };
@@ -68,7 +84,6 @@ function makeWin(src, keys, layer = stage, sheenAt) {
   const cam = $(`<div class="cam"><div class="win"><img src="${src}"><div class="sheen"></div></div></div>`, layer);
   const win = cam.firstChild, sheen = win.lastChild, tr = track(keys);
   const t0 = tr[0][0], t1 = tr.at(-1)[0];
-  const w = { cam, win, img: win.firstChild };
   on(t => {
     const vis = t >= t0 && t <= t1; cam.style.display = vis ? '' : 'none'; if (!vis) return;
     const c = sample(tr, t);
@@ -79,15 +94,18 @@ function makeWin(src, keys, layer = stage, sheenAt) {
     const sx = sheenAt == null ? -1 : p(t, sheenAt, sheenAt + .9, E.inOut);
     sheen.style.transform = `translateX(${lerp(-60, 420, sx)}%) skewX(-20deg)`;
   });
-  return w;
+  return { cam, win };
 }
 
 // ---------- words ----------
 function words(text, cls, parent, style = '') {
   const el = $(`<div class="${cls}" style="${style}"></div>`, parent);
   // *word* = gradient highlight
+  let inHl = false;
   const spans = text.split(' ').map((tok, i, a) => {
-    const hl = tok.startsWith('*'); const s = document.createElement('span');
+    if (tok.startsWith('*')) inHl = true;
+    const hl = inHl; if (tok.endsWith('*')) inHl = false;
+    const s = document.createElement('span');
     s.className = 'w' + (hl ? ' hl' : ''); s.textContent = tok.replace(/\*/g, '') + (i < a.length - 1 ? ' ' : '');
     el.appendChild(s); return s;
   });
@@ -179,25 +197,57 @@ on(t => kin.style.display = t > 2.7 && t < 5.05 ? '' : 'none');
 
 // ---------- screenshot scenes ----------
 const shots = $(`<div class="layer"></div>`);
-const D = 'assets/dark/', L = '../screenshots/';
+const D = 'assets/dark/', L = '../screenshots/', ARTEX = '../../screenshots/';
 const whipOut = (t, v = {}) => [t, { cx: 2.1, blur: 30, ...v }, E.in3];
-// dashboard (4.85 - 9.3)
+const whipIn = (t, land = {}) => [[t, { cx: -1.1, blur: 30, ...land }, E.out5], [t + .4, { cx: .5, blur: 0, ...land }]];
+
+// dashboard (4.85 - 9.3); glass stat chips pop out of it in 3D
 makeWin(D + 'dashboard.png', [
   [4.85, { cy: -.4, s: .62, rx: 48, rz: -7, o: 0, blur: 8 }, E.out5],
   [5.75, { cy: .5, s: 1, rx: 0, rz: 0, o: 1, blur: 0 }],
-  [6.5, { s: 1.03 }], [7.3, { cx: .59, cy: .15, s: 1.55 }], [8.1, { cx: .62, cy: .16, s: 1.62 }],
-  [8.85, { cx: .79, cy: .52, s: 1.4 }], [9.05, {}], whipOut(9.3),
+  [6.3, {}], [8.7, { s: 1.1, rx: 5, ry: -7 }], [9.05, {}], whipOut(9.3),
 ], shots, 5.6);
 sfx('whoosh', 4.85); sfx('impact', 5.75);
-// chat (9.2 - 12.8)
-makeWin(L + 'chat.png', [
-  [9.2, { cx: -1.1, blur: 30 }, E.out5], [9.6, { cx: .5, blur: 0 }], [10.2, { s: 1.03 }],
-  [11.0, { cx: .69, cy: .31, s: 1.75 }], [12.0, { cx: .7, cy: .52, s: 1.65 }], [12.55, { cx: .71, cy: .54, s: 1.7 }], whipOut(12.8),
+const chipLayer = $(`<div class="layer"></div>`);
+const CHIPS = [
+  { at: 6.3, x: 300, y: 200, to: 17, fmt: v => Math.round(v), label: 'findings · <span style="color:#ff6b81">2 critical</span>', ry: 14 },
+  { at: 6.5, x: 745, y: 140, to: 1.7, fmt: v => v.toFixed(1) + 'M', label: 'tokens, every one counted', ry: 0 },
+  { at: 6.7, x: 1230, y: 200, to: .42, fmt: v => '$' + v.toFixed(2), label: 'spent today, always visible', ry: -14 },
+].map(c => ({ ...c, el: $(`<div class="glass" style="left:${c.x}px;top:${c.y}px"><div class="n"></div><div class="l">${c.label}</div></div>`, chipLayer) }));
+CHIPS.forEach((c, i) => { sfx('pop', c.at, { n: i + 2 }); for (let k = 1; k < 12; k++) sfx('key', c.at + .1 + k * .06); });
+sfx('whoosh', 8.85, { soft: 1 });
+on(t => {
+  const vis = t > 6.2 && t < 9.25; chipLayer.style.display = vis ? '' : 'none'; if (!vis) return;
+  CHIPS.forEach((c, i) => {
+    const x = p(t, c.at, c.at + .7), out = p(t, 8.75 + i * .05, 9.1 + i * .05, E.in3);
+    const s = (t < c.at ? 0 : lerp(.3, 1, E.spring(x))) * (1 + out * .8);
+    const fl = Math.sin(t * 1.6 + i * 1.7) * 10;
+    c.el.style.opacity = p(t, c.at, c.at + .12) * (1 - out);
+    c.el.style.transform = `perspective(1400px) translateY(${(1 - E.out5(x)) * 160 + fl - out * 120}px) rotateY(${c.ry * (1 - x * .5)}deg) rotateX(${(1 - x) * 40}deg) scale(${s})`;
+    c.el.style.filter = out > 0 ? `blur(${out * 14}px)` : '';
+    c.el.firstChild.textContent = c.fmt(c.to * p(t, c.at + .1, c.at + .8, E.out3));
+  });
+});
+
+// chat (9.2 - 12.8); a Liquid Glass lens magnifies the agent's tool calls
+const chat = makeWin(L + 'chat.png', [
+  ...whipIn(9.2), [11.3, { s: 1.04 }], [12.1, { cx: .7, cy: .6, s: 1.7 }], [12.55, { cx: .71, s: 1.72 }], whipOut(12.8),
 ], shots);
-sfx('whoosh', 9.25);
+sfx('whoosh', 9.25); sfx('shimmer', 9.9, { soft: 1 });
+const MAG = 1.8, R = 190;
+const lens = $(`<div class="lens"><img src="${L}chat.png"></div>`, chat.win);
+on(t => {
+  const vis = t > 9.8 && t < 11.45; lens.style.display = vis ? '' : 'none'; if (!vis) return;
+  const k = p(t, 9.95, 11.2, E.inOut);
+  const lx = lerp(.5, .86, k) * W, ly = (.335 + .035 * Math.sin(k * Math.PI * 2)) * H;
+  const s = (t < 9.85 ? 0 : E.spring(p(t, 9.85, 10.45))) * (1 - p(t, 11.15, 11.4, E.in3));
+  lens.style.transform = `translate(${lx - R}px,${ly - R}px) scale(${s})`;
+  lens.firstChild.style.transform = `translate(${R - lx * MAG}px,${R - ly * MAG}px)`;
+});
+
 // findings list, then the finding detail flies over it (12.7 - 16.3)
 makeWin(D + 'findings.png', [
-  [12.7, { cx: -1.1, blur: 30 }, E.out5], [13.1, { cx: .5, blur: 0 }], [14.15, { cx: .55, cy: .42, s: 1.14 }, E.out3],
+  ...whipIn(12.7), [14.15, { cx: .55, cy: .42, s: 1.14 }, E.out3],
   [14.7, { cx: .5, cy: .5, s: .84, o: .3, blur: 7 }], [16.0, { s: .82 }], [16.3, { o: 0 }],
 ], shots);
 makeWin(L + 'finding-detail.png', [
@@ -213,30 +263,30 @@ makeWin(L + 'report.png', [
 sfx('whoosh', 16.25);
 // traffic (19.7 - 22.3)
 makeWin(D + 'traffic.png', [
-  [19.7, { cx: -1.1, blur: 30 }, E.out5], [20.1, { cx: .5, blur: 0 }], [20.4, {}],
-  [21.2, { cx: .6, cy: .6, s: 1.55 }], [22.0, { cx: .62, cy: .74, s: 1.6 }], whipOut(22.3),
+  ...whipIn(19.7), [20.4, {}], [21.2, { cx: .6, cy: .6, s: 1.55 }], [22.0, { cx: .62, cy: .74, s: 1.6 }], whipOut(22.3),
 ], shots);
 sfx('whoosh', 19.75);
-// theme toggle: dark -> light -> dark via circular reveal from the sun button (22.2 - 25.6)
-const themeKeys = [[22.2, { cx: -1.1, blur: 30 }, E.out5], [22.6, { cx: .5, blur: 0 }], [25.2, {}, E.in3], [25.6, { s: .35, o: 0, blur: 6 }]];
+// theme toggle: dark -> light -> dark via circular reveal from the sun button (22.2 - 25.3)
+const themeKeys = [...whipIn(22.2), [25.0, {}], whipOut(25.3)];
 makeWin(D + 'dashboard.png', themeKeys, shots);
 const light = makeWin(L + 'dashboard.png', themeKeys, shots);
-sfx('whoosh', 22.25); sfx('whoosh', 25.25);
+sfx('whoosh', 22.25);
+const CLICKS = [23.2, 24.4];
 on(t => {
-  const r = 1900 * (p(t, 23.25, 23.95, E.out3) - p(t, 24.75, 25.3, E.inOut));
+  const r = 1900 * (p(t, CLICKS[0], CLICKS[0] + .7, E.out3) - p(t, CLICKS[1], CLICKS[1] + .55, E.inOut));
   light.win.style.clipPath = `circle(${r}px at ${.97 * W}px ${.035 * H}px)`;
 });
 const cursor = $(`<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 11.5-6.6.9 3.9 7.4-3 1.5-3.9-7.5L4 20z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>`);
-const ripples = [23.25, 24.75].map(tc => [tc, $(`<div class="ripple"></div>`)]);
+const ripples = CLICKS.map(tc => [tc, $(`<div class="ripple"></div>`)]);
 ripples.forEach(([tc]) => { sfx('click', tc); sfx('shimmer', tc + .05, { soft: 1 }); });
 on(t => {
-  const vis = t > 22.7 && t < 25.25; cursor.style.display = vis ? '' : 'none';
+  const vis = t > 22.7 && t < 25.0; cursor.style.display = vis ? '' : 'none';
   const tx = 1693, ty = 87;
-  let x = lerp(1340, tx, p(t, 22.75, 23.2, E.inOut)), y = lerp(660, ty, p(t, 22.75, 23.2, E.inOut));
-  const away = p(t, 23.6, 24.2, E.inOut) - p(t, 24.25, 24.7, E.inOut);
+  let x = lerp(1340, tx, p(t, 22.75, 23.15, E.inOut)), y = lerp(660, ty, p(t, 22.75, 23.15, E.inOut));
+  const away = p(t, 23.5, 23.9, E.inOut) - p(t, 24.0, 24.35, E.inOut);
   x += away * -70; y += away * 90;
-  const press = Math.max(...ripples.map(([tc]) => 1 - Math.abs(t - tc) / .08).map(v => clamp(v)));
-  cursor.style.opacity = p(t, 22.7, 22.9) * (1 - p(t, 25.0, 25.25));
+  const press = Math.max(...ripples.map(([tc]) => clamp(1 - Math.abs(t - tc) / .08)));
+  cursor.style.opacity = p(t, 22.7, 22.9) * (1 - p(t, 24.7, 24.95));
   cursor.style.transform = `translate(${x - 4}px,${y - 4}px) scale(${1 - press * .18})`;
   ripples.forEach(([tc, el]) => {
     const k = p(t, tc, tc + .55, E.out3); el.style.display = t > tc && k < 1 ? '' : 'none';
@@ -245,8 +295,55 @@ on(t => {
   });
 });
 
-// ---------- 9. wall of screens (25.3 - 28.75) ----------
-const wall = $(`<div class="layer"><div id="wallin" style="position:absolute;left:960px;top:540px;width:0;height:0"></div></div>`);
+// before / after: the original ARTEX findings page vs Lumen, with a wipe handle (25.2 - 28.75)
+sfx('whoosh', 25.25);
+const baKeys = [...whipIn(25.2, { s: .9 }), [28.3, { s: .95 }, E.in3], [28.75, { s: .35, o: 0, blur: 6 }]];
+const before = makeWin(ARTEX + 'findings.png', baKeys, shots);
+const after = makeWin(D + 'findings.png', baKeys, shots);
+const tagB = $(`<div class="tag" style="left:28px;background:rgba(0,0,0,.72);color:#fff">Before · ARTEX</div>`, before.win);
+const tagA = $(`<div class="tag" style="right:28px;background:rgba(10,10,14,.82);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)">After · <span class="hl">Lumen</span></div>`, after.win);
+const wipe = $(`<div class="wipe"></div>`, after.win.parentNode);
+const WIPE = [[25.9, 1], [26.45, .5], [26.9, .5], [27.25, .28], [27.6, .72], [28.0, 0]];
+[25.9, 26.9, 27.25, 27.6].forEach(t => sfx('whoosh', t + .15, { soft: 1 }));
+on(t => {
+  let x = 1;
+  for (let i = 0; i < WIPE.length - 1; i++) if (t >= WIPE[i][0]) x = lerp(WIPE[i][1], WIPE[i + 1][1], p(t, WIPE[i][0], WIPE[i + 1][0], E.inOut));
+  after.win.style.clipPath = `inset(0 0 0 ${x * W}px)`;
+  wipe.style.transform = `translateX(${x * W}px)`;
+  wipe.style.opacity = p(t, 25.8, 25.95) * (1 - p(t, 27.9, 28.05));
+  tagB.style.opacity = clamp((x - .15) * 4); tagA.style.opacity = clamp((.85 - x) * 4);
+});
+
+// not just paint: real changes beyond the UI (28.6 - 32.75)
+const feat = $(`<div class="layer"></div>`);
+const FT = words('Not just a new *coat of paint.*', 'big', feat, 'top:150px;font-size:96px');
+popWords(FT.spans, [28.8, 28.95, 29.05, 29.15, 29.35, 29.45, 29.55], 32.7);
+const FEATS = [
+  ['Remediation review', 'Checkpoints, evidence versions, handoffs'],
+  ['Side questions', 'Ask the agent mid-run without derailing it'],
+  ['Real spend, always visible', 'Metered tokens and billed cost, live'],
+  ['Untrusted output, flagged', 'Tool output is never trusted blindly'],
+];
+const featEls = FEATS.map(([h, s], i) => $(`<div class="glass" style="left:${i % 2 ? 990 : 190}px;top:${i < 2 ? 360 : 620}px;width:740px;height:200px;padding:40px 44px">
+  <div style="font-size:46px;font-weight:700;letter-spacing:-.03em">${h}</div><div class="l" style="font-size:30px">${s}</div></div>`, feat));
+const FEAT_AT = [29.75, 30.0, 30.25, 30.5];
+FEAT_AT.forEach((t, i) => sfx('pop', t, { n: i + 1 }));
+sfx('whoosh', 32.7);
+on(t => {
+  const vis = t > 28.6 && t < 32.85; feat.style.display = vis ? '' : 'none'; if (!vis) return;
+  const out = p(t, 32.45, 32.8, E.in3);
+  feat.style.opacity = 1 - out; feat.style.filter = out > 0 ? `blur(${out * 16}px)` : ''; feat.style.transform = `scale(${1 + out * .2})`;
+  featEls.forEach((el, i) => {
+    const ti = FEAT_AT[i], x = p(t, ti, ti + .7);
+    el.style.opacity = p(t, ti, ti + .12);
+    el.style.transform = `perspective(1400px) translateY(${(1 - E.out5(x)) * 120 + Math.sin(t * 1.5 + i) * 6}px) rotateX(${(1 - x) * 35}deg) scale(${t < ti ? .3 : lerp(.3, 1, E.spring(x))})`;
+  });
+});
+
+OFF = 7.5; // everything below plays 7.5 s later than written
+
+// ---------- 9. wall of screens (25.25 - 28.75, shifted) ----------
+const wall = $(`<div class="layer"><div style="position:absolute;left:960px;top:540px;width:0;height:0"></div></div>`);
 const wallIn = wall.firstChild;
 const pool = ['dashboard', 'chat', 'findings', 'finding-detail', 'report', 'traffic'];
 const wallSrc = i => (i % 2 ? D : L) + pool[(i * 5) % pool.length] + '.png';
@@ -256,7 +353,7 @@ const cols = [...Array(7)].map((_, j) => {
   return c;
 });
 const wallDim = $(`<div class="layer" style="background:radial-gradient(ellipse at center,rgba(0,0,0,.62),rgba(0,0,0,.25))"></div>`, wall);
-const WT = words('Self-hosted. Open source. *Yours.*', 'big', wall, 'top:475px;font-size:128px');
+const WT = words('Self-hosted. Open source. *Yours.*', 'big', wall, 'top:485px;font-size:112px');
 popWords(WT.spans, [26.0, 26.25, 26.75, 27.0, 27.5], 28.6);
 sfx('riser', 27.3, { end: 28.72 });
 on(t => {
@@ -269,22 +366,20 @@ on(t => {
   wallDim.style.opacity = p(t, 25.7, 26.1);
 });
 
-// ---------- 10. end card (28.75 - 33.5) ----------
+// ---------- 10. end card (28.75 - 33.8, shifted) ----------
 const end = $(`<div class="layer"></div>`);
-const eIcon = $(`<div style="position:absolute;left:600px;top:250px;width:200px;height:200px">${ICON('b')}</div>`, end);
-const eTitle = $(`<div style="position:absolute;left:840px;top:350px;font-size:170px;font-weight:700;letter-spacing:-.045em;line-height:1"></div>`, end);
+const eIcon = $(`<div style="position:absolute;left:600px;top:200px;width:200px;height:200px">${ICON('b')}</div>`, end);
+const eTitle = $(`<div style="position:absolute;left:840px;top:208px;font-size:170px;font-weight:700;letter-spacing:-.045em;line-height:1"></div>`, end);
 const eLetters = [...'Lumen'].map(ch => { const s = document.createElement('span'); s.className = 'w'; s.textContent = ch; eTitle.appendChild(s); return s; });
-const eTag = words('The AI pentest console that finally looks *as good as it works.*', 'big', end, 'top:520px;font-size:50px;font-weight:600;letter-spacing:-.02em');
-const pillsRow = $(`<div style="position:absolute;left:0;right:0;top:625px;display:flex;justify-content:center;gap:18px"></div>`, end);
+const eTag = words('The AI pentest console that finally looks *as good as it works.*', 'big', end, 'top:465px;font-size:50px;font-weight:600;letter-spacing:-.02em');
+const pillsRow = $(`<div style="position:absolute;left:0;right:0;top:570px;display:flex;justify-content:center;gap:18px"></div>`, end);
 const pills = ['Self-hosted', 'Open source · AGPL-3.0', 'Docker Compose', 'No telemetry from us'].map(s => $(`<div class="pill">${s}</div>`, pillsRow));
-const url = $(`<div style="position:absolute;left:0;right:0;top:770px;text-align:center"><span class="pill" style="font-size:44px;padding:20px 40px;font-family:Consolas,'Cascadia Mono',monospace;font-weight:500"></span></div>`, end).firstChild;
-const URL_TEXT = 'github.com/franciscogfsm/Lumen';
-const star = $(`<div style="position:absolute;left:0;right:0;top:895px;text-align:center;font-size:34px;font-weight:600;color:#ffd66b">★ Star it. Try it. Break things (legally).</div>`, end);
+const star = $(`<div style="position:absolute;left:0;right:0;top:730px;text-align:center;font-size:40px;font-weight:600;color:#ffd66b">★ Star it. Try it. Break things (legally).</div>`, end);
+const credit = $(`<div style="position:absolute;left:0;right:0;top:850px;text-align:center;font-size:24px;font-weight:500;color:rgba(255,255,255,.55)">A Liquid Glass redesign of ARTEX by BaaRai · credited, and under the same AGPL-3.0 licence</div>`, end);
 sfx('impact', 28.75, { big: 1 }); sfx('shimmer', 29.6);
 eLetters.forEach((_, i) => sfx('tick', 28.95 + i * .05, { n: i }));
 pills.forEach((_, i) => sfx('pop', 30.2 + i * .14, { n: i }));
-for (let i = 0; i < URL_TEXT.length; i += 2) sfx('key', 30.9 + i * .03);
-sfx('pop', 32.0, { n: 5 });
+sfx('pop', 31.0, { n: 5 });
 on(t => {
   const vis = t > 28.7; end.style.display = vis ? '' : 'none'; if (!vis) return;
   animIcon(eIcon, t, 28.1);
@@ -295,23 +390,24 @@ on(t => {
   });
   eTag.spans.forEach((s, i) => { const ti = 29.5 + i * .045, x = p(t, ti, ti + .45, E.out5); s.style.opacity = x; s.style.transform = `translateY(${(1 - x) * 30}px)`; });
   pills.forEach((el, i) => { const ti = 30.2 + i * .14, x = p(t, ti, ti + .6); el.style.opacity = p(t, ti, ti + .1); el.style.transform = `scale(${t < ti ? 0 : lerp(.5, 1, E.spring(x))})`; });
-  const n = Math.floor(clamp((t - 30.9) / .03, 0, URL_TEXT.length));
-  url.textContent = URL_TEXT.slice(0, n) + (t > 30.85 && Math.floor(t * 2.5) % 2 ? '▍' : ' ');
-  url.parentNode.style.opacity = p(t, 30.8, 30.9);
-  const sx = p(t, 32.0, 32.5); star.style.opacity = p(t, 32.0, 32.1); star.style.transform = `scale(${t < 32 ? 0 : lerp(.6, 1, E.spring(sx))})`;
-  end.style.opacity = 1 - p(t, 33.0, 33.5, E.inOut);
+  const sx = p(t, 31.0, 31.5); star.style.opacity = p(t, 31.0, 31.1); star.style.transform = `scale(${t < 31 ? 0 : lerp(.6, 1, E.spring(sx))})`;
+  credit.style.opacity = p(t, 31.5, 32.0);
+  end.style.opacity = 1 - p(t, 33.3, 33.8, E.inOut);
 });
+
+OFF = 0;
 
 // ---------- captions over screens ----------
 const capLayer = $(`<div class="layer"><div id="shade"></div></div>`);
 const shade = capLayer.firstChild;
 const CAPS = [
-  ['Liquid Glass. *Everywhere.*', 6.0, 8.95],
+  ['Liquid Glass. *Everywhere.*', 7.4, 8.95],
   ['Talk to your agent. *Watch it work.*', 9.75, 12.5],
   ['Findings → proof → *remediation.*', 13.25, 16.0],
   ['Reports that *write themselves.*', 17.0, 19.45],
   ['Every request. *Recorded.*', 20.3, 21.95],
-  ['Dark. Light. *Both gorgeous.*', 22.8, 25.1],
+  ['Dark. Light. *Both gorgeous.*', 22.8, 24.95],
+  ['Forked from ARTEX. *Rebuilt in glass.*', 25.75, 28.35],
 ];
 CAPS.forEach(([s, a, b]) => caption(s, a, b, capLayer));
 on(t => shade.style.opacity = Math.max(...CAPS.map(([, a, b]) => p(t, a - .3, a) * (1 - p(t, b - .2, b + .2)))));
@@ -325,7 +421,7 @@ on(t => {
   stage.style.transform = `translate(${sx}px,${sy}px)`; flash.style.opacity = f;
 });
 
-window.DURATION = 33.5;
+window.DURATION = 41.3;
 window.SFX = SFX;
 window.render = t => { for (const r of renderers) r(t); };
 window.ready = Promise.allSettled([...document.images].map(i => i.decode())).then(() => (render(0), true));
