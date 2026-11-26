@@ -4,6 +4,7 @@
 // are passed through and formatted at the call site.
 
 import { t } from "@/i18n";
+import { auth } from "@/lib/auth";
 import type { ChatMention } from "@/lib/chat-mentions";
 import { MOCK } from "@/lib/mock/enabled";
 import { mockHandle } from "@/lib/mock/handler";
@@ -225,10 +226,16 @@ export function sseUrl(path: string): string {
     (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
       ? `${window.location.protocol}//${window.location.hostname}:8787`
       : "");
+  const token = getToken();
   if (!base) {
+    // EventSource can't send a bearer header, so a same-origin stream relies on the cookie.
+    // The cookie can expire or be cleared while the localStorage token stays valid
+    // (the rest of the UI keeps working), so re-sync it before every stream.
+    if (token && typeof document !== "undefined") {
+      auth.setToken(token);
+    }
     return path;
   }
-  const token = getToken();
   const sep = path.includes("?") ? "&" : "?";
   return token ? `${base}${path}${sep}token=${encodeURIComponent(token)}` : `${base}${path}`;
 }
