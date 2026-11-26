@@ -47,6 +47,15 @@ var reasonHint = map[harness.TerminalReason]string{
 // refusalHint explains a turn the provider declined (see IsRefusalStop).
 const refusalHint = "the provider's safety system declined this request, so the model produced no output; the intent was not completed, and resending the same request unchanged is expected to be refused again. With LLM Recording on, the raw response carries the provider's stop details"
 
+// userIntendedAbort marks cancellation causes the user triggered on purpose, so
+// the chat shows just the one-line summary instead of the full diagnostic block.
+var userIntendedAbort = map[string]bool{
+	AbortChatStoppedByUser.Code:   true,
+	AbortChatPausedWithTask.Code:  true,
+	AbortWorkPausedByUser.Code:    true,
+	AbortWorkCancelledByUser.Code: true,
+}
+
 // terminalText renders a terminal event with no final text into a compact summary
 // and a Markdown detail block.
 func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (string, string) {
@@ -64,7 +73,7 @@ func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (st
 
 	var sum string
 	if aborted {
-		_, short, _, ok := AbortReason(ctx)
+		code, short, _, ok := AbortReason(ctx)
 		if !ok {
 			short = "cancellation reason unavailable"
 		}
@@ -76,6 +85,11 @@ func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (st
 			stage = "the tool execution stage"
 		}
 		sum = "(run interrupted: " + short + "; stopped during " + stage + progressSuffix(term, tr) + ", unfinished)"
+		// A stop the user asked for (clicked stop, paused, deleted) is not a failure
+		// to diagnose: show the one-line summary only, not the full terminal dump.
+		if userIntendedAbort[code] {
+			return sum, sum
+		}
 	} else if reason == harness.ReasonMaxTurns || reason == harness.ReasonTimeout {
 		sum = "(run budget cap reached (" + string(reason) + "); wrap-up wrote back facts" + progressSuffix(term, tr) + "; no text summary this run)"
 	} else if refused {

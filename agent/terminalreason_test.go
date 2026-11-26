@@ -88,11 +88,36 @@ func TestTerminalTextDirectContextCancellationKeepsCause(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(AbortChatStoppedByUser)
 	summary, detail := terminalText(ctx, &harness.Terminal{Err: context.Canceled}, &runTrace{startedAt: time.Now()})
-	if !strings.Contains(summary, "user stopped") || !strings.Contains(detail, "chat_stopped_by_user") {
-		t.Fatalf("direct context cancellation lost cause: %q\n%s", summary, detail)
+	// A user-intended stop is compact: the one-line summary is the whole message,
+	// with no diagnostic bullet dump, but the cause must still be named in it.
+	if !strings.Contains(summary, "user stopped") {
+		t.Fatalf("direct context cancellation lost cause: %q", summary)
 	}
-	if !strings.Contains(detail, "context_canceled") {
-		t.Fatalf("missing synthesized terminal label: %s", detail)
+	if detail != summary {
+		t.Fatalf("user stop should be one line, got detail:\n%s", detail)
+	}
+	if strings.Contains(detail, "**Terminal state**") {
+		t.Fatalf("user stop should not emit the full terminal block:\n%s", detail)
+	}
+}
+
+func TestTerminalTextUserStopIsCompactButPlannerKillIsVerbose(t *testing.T) {
+	term := &harness.Terminal{Reason: harness.ReasonAbortedTools, Err: context.Canceled, Turns: 6,
+		Usage: llm.Usage{InputTokens: 481030, OutputTokens: 3098, CacheReadTokens: 475904}}
+
+	userCtx, cancelUser := context.WithCancelCause(context.Background())
+	cancelUser(AbortChatStoppedByUser)
+	sum, detail := terminalText(userCtx, term, &runTrace{startedAt: time.Now().Add(-40 * time.Second)})
+	if detail != sum || strings.Contains(detail, "Total tokens") {
+		t.Fatalf("user stop must be the one-line summary only:\n%s", detail)
+	}
+
+	// A cause the user did not trigger keeps the full diagnostic block.
+	killCtx, cancelKill := context.WithCancelCause(context.Background())
+	cancelKill(AbortKilledByPlanner)
+	_, killDetail := terminalText(killCtx, term, &runTrace{startedAt: time.Now().Add(-40 * time.Second)})
+	if !strings.Contains(killDetail, "**Terminal state**") || !strings.Contains(killDetail, "481030") {
+		t.Fatalf("non-user abort should keep the full block:\n%s", killDetail)
 	}
 }
 

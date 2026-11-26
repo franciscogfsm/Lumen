@@ -2764,5 +2764,11 @@
   "context {time}": "bağlam {time}",
   "Summarize the progress so far": "Şimdiye kadarki ilerlemeyi özetle",
   "What is the agent working on right now?": "Ajan şu anda ne üzerinde çalışıyor?",
-  "What should I check next?": "Sırada neyi kontrol etmeliyim?"
+  "What should I check next?": "Sırada neyi kontrol etmeliyim?",
+  "All time (input+output)": "Tüm zamanlar (girdi+çıktı)",
+  "Billed by the provider, not estimated": "Sağlayıcı tarafından faturalandırılan, tahmini değil",
+  "Billed today · month": "Bugün · ay faturası",
+  "By model": "Modele göre",
+  "in the last {days} days": "son {days} günde",
+  "No usage in the last {days} days": "Son {days} günde kullanım yok"
 }

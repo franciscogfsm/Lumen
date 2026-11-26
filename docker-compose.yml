@@ -56,6 +56,10 @@ services:
       LUMEN_TASK_BUDGET_TURNS: ${LUMEN_TASK_BUDGET_TURNS:-${ARTEX_TASK_BUDGET_TURNS:-}}
       LUMEN_INTENT_BUDGET_TOKENS: ${LUMEN_INTENT_BUDGET_TOKENS:-${ARTEX_INTENT_BUDGET_TOKENS:-}}
       LUMEN_INTENT_BUDGET_TURNS: ${LUMEN_INTENT_BUDGET_TURNS:-${ARTEX_INTENT_BUDGET_TURNS:-}}
+      # Token cost (off by default, see docs/context-telemetry.md): worker cache-prefix split,
+      # and size-only per-call context telemetry (no prompt content stored).
+      LUMEN_CACHE_PREFIX: ${LUMEN_CACHE_PREFIX:-}
+      LUMEN_CONTEXT_TELEMETRY: ${LUMEN_CONTEXT_TELEMETRY:-}
     ports:
       - "${LUMEN_BIND_ADDR:-${ARTEX_BIND_ADDR:-127.0.0.1}}:8787:8787"
       - "127.0.0.1:8788:8788"

@@ -2764,5 +2764,11 @@
   "context {time}": "上下文 {time}",
   "Summarize the progress so far": "总结目前的进展",
   "What is the agent working on right now?": "智能体现在在做什么？",
-  "What should I check next?": "接下来我应该检查什么？"
+  "What should I check next?": "接下来我应该检查什么？",
+  "All time (input+output)": "全部时间（输入+输出）",
+  "Billed by the provider, not estimated": "由服务商实际计费，非估算",
+  "Billed today · month": "今日 · 本月计费",
+  "By model": "按模型",
+  "in the last {days} days": "最近 {days} 天",
+  "No usage in the last {days} days": "最近 {days} 天无用量"
 }

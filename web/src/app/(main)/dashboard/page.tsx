@@ -64,6 +64,18 @@ function fmtRel(ts?: string | number): string {
   return t("{n}d ago", { n: Math.floor(h / 24) });
 }
 
+// One entry per day from (today - days) to today, so the chart's time axis has no gaps.
+function fillDays(m: Map<string, { input: number; output: number; cacheRead: number }>, days: number) {
+  const out: { date: string; input: number; output: number; cacheRead: number }[] = [];
+  const d = new Date();
+  d.setDate(d.getDate() - days + 1);
+  for (let i = 0; i < days; i++, d.setDate(d.getDate() + 1)) {
+    const key = d.toISOString().slice(0, 10);
+    out.push({ date: key.slice(5), ...(m.get(key) ?? { input: 0, output: 0, cacheRead: 0 }) });
+  }
+  return out;
+}
+
 function fmtTokens(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
   if (n >= 1000) return (n / 1000).toFixed(1) + "k";
@@ -383,7 +395,7 @@ export default function DashboardPage() {
       if (tokenTab !== "all" && (c.llm_profile_id ?? defaultProfileId) !== tokenTab) continue;
       fold(c.created_at.slice(0, 10), c.input_tokens, c.output_tokens, c.cache_read_tokens);
     }
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date: date.slice(5), ...v }));
+    return fillDays(m, tokenDays);
   }, [tasks, convTokens, tokenDays, tokenTab, defaultProfileId]);
 
   // New daily: real daily spend from llm_usage (ts is the actual call time).
@@ -402,10 +414,29 @@ export default function DashboardPage() {
         cacheRead: prev.cacheRead + d.cache_read_tokens,
       });
     }
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date: date.slice(5), ...v }));
+    return fillDays(m, tokenDays);
   }, [usageStats, tokenDays, tokenTab, profileIdByName, defaultProfileId]);
 
   const dailyTokenData = tokenVersion === "new" ? dailyTokenDataNew : dailyTokenDataOld;
+  const rangeTotal = dailyTokenData.reduce((sum, d) => sum + d.input + d.output, 0);
+
+  // Real billed spend from the provider (same source as the top-bar chip).
+  const [spend, setSpend] = React.useState<Awaited<ReturnType<typeof api.llmSpend>> | null>(null);
+  React.useEffect(() => {
+    api
+      .llmSpend()
+      .then(setSpend)
+      .catch(() => setSpend(null));
+  }, []);
+
+  // Per-model share of all-time tokens, for the "All" tab.
+  const modelShare = [...tokenByProfile.entries()]
+    .map(([id, v]) => ({
+      name: llmProfiles.find((p) => Number(p.id) === id)?.name ?? t("Default"),
+      total: v.input + v.output,
+    }))
+    .filter((m) => m.total > 0)
+    .sort((a, b) => b.total - a.total);
   const hasUnavailableSources = Object.entries(sources).some(([key, ok]) => !ok && (key !== "legacyUsage" || tokenVersion === "old"));
   const usageReady = tokenVersion === "new" ? sources.usage : sources.legacyUsage && sources.tasks;
   const number = new Intl.NumberFormat(intlLocale);
@@ -743,7 +774,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr]">
               <div className="flex flex-col gap-4">
                 <div>
-                  <div className="text-xs text-muted-foreground">{t("Total (input+output)")}</div>
+                  <div className="text-xs text-muted-foreground">{t("All time (input+output)")}</div>
                   <div className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
                     {usageReady ? fmtTokens(total) : "—"}
                   </div>
@@ -774,12 +805,47 @@ export default function DashboardPage() {
                       {hitPct}%
                     </dd>
                   </div>
+                  {spend?.supported && (
+                    <div className="flex items-center gap-2" title={t("Billed by the provider, not estimated")}>
+                      <dt className="flex-1 text-muted-foreground">{t("Billed today · month")}</dt>
+                      <dd className="font-semibold tabular-nums">
+                        ${(spend.today ?? 0).toFixed(2)} · ${(spend.month ?? 0).toFixed(2)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
+                {tokenTab === "all" && modelShare.length > 1 && (
+                  <div className="flex flex-col gap-2 border-t pt-3">
+                    <div className="text-[11px] font-medium text-muted-foreground">{t("By model")}</div>
+                    {modelShare.map((m) => (
+                      <div key={m.name} className="text-xs">
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <span className="truncate">{m.name}</span>
+                          <span className="shrink-0 tabular-nums text-muted-foreground">
+                            {fmtTokens(m.total)} · {total > 0 ? Math.round((m.total / total) * 100) : 0}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-foreground/70 transition-[width] duration-500"
+                            style={{ width: `${total > 0 ? (m.total / total) * 100 : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex min-h-0 flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-3 text-[11px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                    <span className="text-sm font-semibold text-foreground tabular-nums">
+                      {fmtTokens(rangeTotal)}
+                      <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+                        {t("in the last {days} days", { days: tokenDays })}
+                      </span>
+                    </span>
                     {(["input", "output", "cacheRead"] as const).map((k) => (
                       <span key={k} className="flex items-center gap-1.5">
                         <span className="size-2 rounded-full" style={{ background: dailyTrendConfig[k].color }} />
@@ -801,14 +867,16 @@ export default function DashboardPage() {
                     ).map(({ days, label }) => ({ value: days, label }))}
                   />
                 </div>
-                {dailyTokenData.length === 0 ? (
+                {rangeTotal === 0 ? (
                   <div className="flex min-h-[200px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-dashed text-center">
                     <ZapIcon className="size-4 text-muted-foreground/60" />
-                    <span className="text-xs text-muted-foreground">{t("No data")}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("No usage in the last {days} days", { days: tokenDays })}
+                    </span>
                   </div>
                 ) : (
                   <ChartContainer config={dailyTrendConfig} className="h-[220px] w-full">
-                    <BarChart data={dailyTokenData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} maxBarSize={36}>
+                    <BarChart data={dailyTokenData} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} maxBarSize={tokenDays > 30 ? 10 : 28}>
                       <CartesianGrid vertical={false} strokeDasharray="3 3" />
                       <XAxis
                         dataKey="date"
