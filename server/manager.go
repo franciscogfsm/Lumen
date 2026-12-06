@@ -869,12 +869,18 @@ func (m *Manager) Traffic() *traffic.Traffic { return m.traffic }
 // So the global proxy takes effect in both modes: at the MITM's upstream when
 // capturing, in the agent's own bash env / WebFetch when not.
 func (m *Manager) ProxyAddr() string {
-	if m.traffic != nil && m.TrafficEnabled() {
-		return m.traffic.ProxyAddr()
-	}
+	addr, _ := m.proxySnapshot()
+	return addr
+}
+
+// proxySnapshot reads the recording mode and egress settings together.
+func (m *Manager) proxySnapshot() (addr, caCert string) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.globalProxy
+	if m.traffic != nil && m.trafficOn {
+		return m.traffic.ProxyAddr(), m.traffic.CACertPath()
+	}
+	return m.globalProxy, ""
 }
 
 // toolUsesProxy reports whether a custom tool's own configuration sends its
@@ -913,10 +919,8 @@ func (m *Manager) toolUsesProxy(key string) bool {
 // preserves real target certs, so no custom CA is needed there. Its emptiness is
 // also the worker's "recording off" signal (see workerSystem).
 func (m *Manager) ProxyCACert() string {
-	if m.traffic == nil || !m.TrafficEnabled() {
-		return ""
-	}
-	return m.traffic.CACertPath()
+	_, caCert := m.proxySnapshot()
+	return caCert
 }
 
 // GlobalProxy returns the configured global egress proxy URL (empty = direct).

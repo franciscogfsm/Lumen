@@ -29,8 +29,12 @@ func TestProxyAddrCoversRecordingAndGlobal(t *testing.T) {
 	defer tr.Close()
 	m.traffic = tr
 	m.trafficOn = true
-	if got := m.ProxyAddr(); got == "" {
-		t.Fatal("recording proxy not returned by ProxyAddr")
+	if addr, ca := m.proxySnapshot(); addr != tr.ProxyAddr() || ca != tr.CACertPath() {
+		t.Fatalf("capture on: got proxy %q and CA %q", addr, ca)
+	}
+	m.trafficOn = false
+	if addr, ca := m.proxySnapshot(); addr != m.globalProxy || ca != "" {
+		t.Fatalf("capture off: got proxy %q and CA %q", addr, ca)
 	}
 }
 

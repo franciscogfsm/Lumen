@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,13 +68,14 @@ type Worker struct {
 	model           string
 	workDir         string
 	proxyAddr       string
-	proxyCACert     string            // recording proxy's CA cert path (for WebFetch HTTPS verify)
-	factTraffic     FactTrafficLookup // proxy captures for fact provenance (nil = activity-only)
-	webSearch       WebSearchOpts     // web_search tool backend selection (off by default)
-	tx              *transcript.Store // raw LLM conversation persistence (nil = off)
-	window          int               // context window in tokens (for compaction)
-	windowFn        func() int        // optional dynamic task-chain minimum
-	maxTurns        int               // max agent turns per run (0 = unlimited)
+	proxyCACert     string                  // recording proxy's CA cert path (for WebFetch HTTPS verify)
+	proxyFn         func() (string, string) // optional live resolver (addr, caCert); wins over the static snapshot so a capture toggle takes effect on the next run
+	factTraffic     FactTrafficLookup       // proxy captures for fact provenance (nil = activity-only)
+	webSearch       WebSearchOpts           // web_search tool backend selection (off by default)
+	tx              *transcript.Store       // raw LLM conversation persistence (nil = off)
+	window          int                     // context window in tokens (for compaction)
+	windowFn        func() int              // optional dynamic task-chain minimum
+	maxTurns        int                     // max agent turns per run (0 = unlimited)
 	// runTimeout is the wall-clock budget for the main exploration of one intent
 	// (0 = unlimited). When it fires, the run is cut and a settlement round is
 	// forced so already-identified facts get written back instead of being lost.
@@ -206,6 +209,54 @@ func (w *Worker) compactionWindow() int {
 // traffic through, plus the CA cert path WebFetch trusts to verify HTTPS through
 // that MITM proxy. Empty addr disables the hint.
 func (w *Worker) SetProxy(addr, caCert string) { w.proxyAddr, w.proxyCACert = addr, caCert }
+
+// SetProxyResolver installs a live proxy resolver that is consulted on every run,
+// so toggling traffic capture takes effect on the task's next run even though the
+// agent bundle is built (and cached) once. It wins over the SetProxy snapshot.
+func (w *Worker) SetProxyResolver(fn func() (string, string)) { w.proxyFn = fn }
+
+// proxy resolves the current recording-proxy address and CA cert: the live
+// resolver when set, otherwise the static snapshot.
+func (w *Worker) proxy() (addr, caCert string) {
+	if w.proxyFn != nil {
+		return w.proxyFn()
+	}
+	return w.proxyAddr, w.proxyCACert
+}
+
+// bashEnv is the proxy env for this run's Bash subcommands. When capture is on but
+// the proxy is unreachable it logs once (so the cause is a clear line, not a wall
+// of per-command connection errors) and still injects: child commands then fail
+// fast against the dead proxy rather than silently bypassing capture.
+func bashEnv(addr, caCert string) []string {
+	if addr != "" && caCert != "" && !proxyReachable(addr) {
+		log.Printf("[worker] capture proxy %s is unreachable; child HTTP commands will fail fast until it is back", proxyHostPort(addr))
+	}
+	return proxyEnv(addr, caCert)
+}
+
+// proxyHostPort extracts the dialable host:port from a proxy address, whether it
+// carries a scheme (http://host:port) or is bare (host:port).
+func proxyHostPort(addr string) string {
+	if u, err := url.Parse(addr); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return addr
+}
+
+// proxyReachable reports whether the recording proxy accepts a TCP connection.
+func proxyReachable(addr string) bool {
+	hostport := proxyHostPort(addr)
+	if hostport == "" {
+		return true
+	}
+	c, err := net.DialTimeout("tcp", hostport, 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
 
 // SetFactTraffic wires the proxy capture store used to classify recorded facts
 // (#124 row 1). nil keeps the activity-only classification.
@@ -578,7 +629,8 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	ctx = intercept.WithReviewContext(ctx, runDir, intercept.ReviewBackground{})
 	workerEnv := newDataEnvelope()
 	overview := renderWorkerGraphOverview(tsx.graphOverviewData(), workerEnv)
-	staticPart, dynamicTail := workerSystemParts(w.proxyAddr, w.proxyCACert, w.workDir, runDir)
+	proxyAddr, proxyCACert := w.proxy()
+	staticPart, dynamicTail := workerSystemParts(proxyAddr, proxyCACert, w.workDir, runDir)
 	dynamicTail += frameLessonsBlock(w.lessonsBlock)
 	if w.wantConstraints() {
 		dynamicTail += constraintBlock(ts) // inject the operation constraints (if any) into the system prompt; the worker strictly obeys them during execution
@@ -625,7 +677,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		Provider:        w.prov,
 		SystemPrompt:    system,
 		DynamicBoundary: boundary,
-		Tools:           withWebFetch(ctx, tools, w.proxyAddr, w.proxyCACert),
+		Tools:           withWebFetch(ctx, tools, proxyAddr, proxyCACert),
 		DeferredTools:   def.Deferred,
 		UnlockSet:       def.Unlock,
 		PermissionMode:  permission.ModeBypass,
@@ -647,7 +699,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		WebSearchProxy:        w.webSearch.Proxy,
 		// Bash subcommands' HTTP goes through the recording proxy + trusts its CA by
 		// default (tools need no -x/-k).
-		BashEnv:    proxyEnv(w.proxyAddr, w.proxyCACert),
+		BashEnv:    bashEnv(proxyAddr, proxyCACert),
 		WorkingDir: runDir,
 		MaxTurns:   w.turnCap(ctx), // 0 = unlimited (configurable in agent management); clamped by the intent budget
 		// Wall-clock budget, judged at turn boundaries without interrupting mid-flight;
