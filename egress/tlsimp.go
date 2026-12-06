@@ -24,9 +24,12 @@ import (
 // shares included.
 //
 // Scope and limits, stated plainly:
-//   - It applies to direct dials only. A proxied TLS hop terminates at the
-//     recording proxy, whose upstream handshake is the proxy library's own;
-//     transparently tunneled traffic is the client's own TLS (curl is curl).
+//   - This file covers direct dials (the http custom tools, the enrich probe).
+//     The recording proxy's own upstream handshake is impersonated separately
+//     (ProxyServerHello, wired into the vendored go-mitmproxy), so a request a
+//     tool routes through the proxy (curl, WebFetch) is browser-coherent at the
+//     TLS layer too. Transparently tunneled traffic is still the client's own
+//     TLS (curl is curl) — the proxy never sees its ClientHello to replace it.
 //   - The impersonated hello offers HTTP/1.1 in ALPN only. Go's HTTP/1
 //     Transport cannot speak HTTP/2 over a custom TLS dial (verified), so
 //     offering h2 would negotiate it and then fail; every major server still
@@ -243,4 +246,17 @@ func insecureOf(base *tls.Config) bool {
 func Impersonating() bool {
 	_, ok := tlsImpersonate()
 	return ok
+}
+
+// ProxyServerHello is the capture proxy's upstream ClientHello chooser: when
+// impersonation is active, the proxy's own TLS handshake to the target uses the
+// hello of the persona for that host (keyed like ScrubRequest, on host only), so
+// a curl/WebFetch request routed through the proxy shows the target a browser
+// JA3/JA4 instead of the real client's. Off when not impersonating, so ordinary
+// captured traffic keeps the stock handshake. Wired to the proxy at startup.
+func ProxyServerHello(serverName string) (utls.ClientHelloID, bool) {
+	if !Impersonating() {
+		return utls.ClientHelloID{}, false
+	}
+	return helloForFamily(personaFamilyFor("", strings.ToLower(serverName))), true
 }

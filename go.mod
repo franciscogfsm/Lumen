@@ -4,6 +4,7 @@ go 1.26.11
 
 require (
 	github.com/Autumn-27/norma v0.4.11
+	github.com/andybalholm/brotli v1.2.7
 	github.com/aws/aws-sdk-go-v2 v1.47.5
 	github.com/aws/aws-sdk-go-v2/config v1.33.13
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.13
@@ -26,7 +27,6 @@ require (
 )
 
 require (
-	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.25 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.5 // indirect
@@ -83,3 +83,8 @@ require (
 )
 
 replace github.com/Autumn-27/norma => github.com/BaaRai/Norma v0.4.11
+
+// Vendored with one added seam: the upstream TLS handshake uses a uTLS browser
+// ClientHello (proxy.ServerHello) so proxied traffic's JA3/JA4 matches the
+// persona. See third_party/go-mitmproxy/proxy/attacker.go.
+replace github.com/lqqyt2423/go-mitmproxy => ./third_party/go-mitmproxy

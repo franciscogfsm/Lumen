@@ -31,6 +31,7 @@ type Persona struct {
 	SecChUAMobile   string
 	SecChUAPlatform string
 	Accept          string
+	AcceptEncoding  string // the browser's content-codings; the transport decodes the response
 	AcceptLanguage  string
 	// Family is the browser family ("chrome", "firefox", "safari"), used to pick a
 	// matching TLS ClientHello (tlsimp.go) so the JA3/JA4 agrees with the headers.
@@ -44,6 +45,7 @@ var personas = []Persona{
 		SecChUAMobile:   "?0",
 		SecChUAPlatform: `"Windows"`,
 		Accept:          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+		AcceptEncoding:  "gzip, deflate, br, zstd",
 		AcceptLanguage:  "en-US,en;q=0.9",
 		Family:          "chrome",
 	},
@@ -53,18 +55,21 @@ var personas = []Persona{
 		SecChUAMobile:   "?0",
 		SecChUAPlatform: `"Linux"`,
 		Accept:          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+		AcceptEncoding:  "gzip, deflate, br, zstd",
 		AcceptLanguage:  "en-US,en;q=0.9",
 		Family:          "chrome",
 	},
 	{
 		UserAgent:      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
 		Accept:         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+		AcceptEncoding: "gzip, deflate, br, zstd",
 		AcceptLanguage: "en-US,en;q=0.5",
 		Family:         "firefox",
 	},
 	{
 		UserAgent:      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15",
 		Accept:         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+		AcceptEncoding: "gzip, deflate, br",
 		AcceptLanguage: "en-US,en;q=0.9",
 		Family:         "safari",
 	},

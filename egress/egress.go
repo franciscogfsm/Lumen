@@ -9,6 +9,8 @@ package egress
 
 import (
 	"bytes"
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +30,9 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/Autumn-27/artex/intercept"
 )
@@ -591,6 +596,54 @@ type stored struct {
 	body []byte
 }
 
+// decodeBody transparently decompresses a response whose Content-Encoding the
+// Go transport did not handle itself. When shape sends a browser Accept-Encoding
+// (gzip, deflate, br, zstd), net/http stops auto-decoding gzip and leaves the
+// body compressed, so callers (and the shared-body cache) would see bytes they
+// cannot read. A present Content-Encoding is the signal: Go strips it when it
+// decodes, so anything left is ours to handle. Unknown codings are left as is.
+func decodeBody(resp *http.Response) {
+	enc := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
+	var r io.ReadCloser
+	switch enc {
+	case "gzip":
+		zr, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return // empty/truncated body on a header-only response: leave it
+		}
+		r = zr
+	case "br":
+		r = io.NopCloser(brotli.NewReader(resp.Body))
+	case "zstd":
+		zr, err := zstd.NewReader(resp.Body)
+		if err != nil {
+			return
+		}
+		r = zr.IOReadCloser()
+	case "deflate":
+		r = flate.NewReader(resp.Body)
+	default:
+		return
+	}
+	resp.Body = &decodedBody{r, resp.Body}
+	resp.Header.Del("Content-Encoding")
+	resp.Header.Del("Content-Length")
+	resp.ContentLength = -1
+	resp.Uncompressed = true
+}
+
+// decodedBody closes both the decompressor and the underlying body (which
+// carries the governor's release); the decompressor's own Close does not.
+type decodedBody struct {
+	io.ReadCloser
+	orig io.Closer
+}
+
+func (d *decodedBody) Close() error {
+	d.ReadCloser.Close()
+	return d.orig.Close()
+}
+
 // shape applies the profile's request identity to req, cloning it only when a
 // header changes (RoundTrip must not modify the caller's request). The
 // operator's User-Agent (LUMEN_TARGET_USER_AGENT) replaces whatever the client
@@ -632,6 +685,13 @@ func (t *transport) shape(req *http.Request) *http.Request {
 			if a := req.Header.Get("Accept"); a == "" || (personified && a == "*/*") {
 				set("Accept", p.Accept)
 			}
+		}
+		// Accept-Encoding must match the identity too (Go sends only "gzip"). We own
+		// the response here, so send the browser's codings and decode them in send;
+		// only on the governed transport, never the proxy (ScrubRequest), where the
+		// real client would have to decode what it did not ask for.
+		if personified && p.AcceptEncoding != "" && req.Header.Get("Accept-Encoding") == "" {
+			set("Accept-Encoding", p.AcceptEncoding)
 		}
 		if req.Header.Get("Accept-Language") == "" {
 			set("Accept-Language", p.AcceptLanguage)
@@ -689,6 +749,7 @@ func (t *transport) send(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		resp.Body = &releaseBody{resp.Body, release}
+		decodeBody(resp)
 		t.absorb(req, resp)
 		if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable {
 			return resp, nil

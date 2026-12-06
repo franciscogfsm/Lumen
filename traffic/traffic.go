@@ -32,6 +32,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/traffic/rewrite"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
@@ -368,6 +369,10 @@ func Open(dir, addr string) (*Traffic, error) {
 		return !t.tunneling(hostOnly(req.Host))
 	})
 	p.AddAddon(&sink{t: t})
+	// Match the proxy's own upstream TLS handshake to the persona (JA3/JA4), so a
+	// request routed through the proxy (curl, WebFetch) is browser-coherent at the
+	// TLS layer too, not just in its headers. No-op unless impersonation is active.
+	mproxy.ServerHello = egress.ProxyServerHello
 	t.proxy = p
 	t.sweeping.Go(t.sweepSnapshots) // stops on t.closed; Close waits for it
 	return t, nil
