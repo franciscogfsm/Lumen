@@ -3565,11 +3565,11 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 	size := atoiDefault(q.Get("size"), 100)
 	ex, matched, _ := tr.Page(parseTrafficPageQuery(q), page, size)
 	count, _ := tr.Count() // global total, for the stat card
+	// recorder records whatever goes through it, capture toggle or not; now is
+	// the server clock, so a UI "since" filter is immune to client skew.
 	writeJSON(w, 200, map[string]any{
 		"enabled":   s.m.TrafficEnabled(), // reflect the capture toggle
 		"proxy":     s.m.ProxyAddr(),
-		// recorder records whatever goes through it, capture toggle or not; now is
-		// the server clock, so a UI "since" filter is immune to client skew.
 		"recorder":  tr.ProxyAddr(),
 		"now":       time.Now().Unix(),
 		"count":     count,   // total recorded (unfiltered)
