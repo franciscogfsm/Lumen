@@ -8,9 +8,11 @@
 package egress
 
 import (
+	"bufio"
 	"bytes"
 	"compress/flate"
 	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"errors"
 	"fmt"
@@ -603,33 +605,76 @@ type stored struct {
 // cannot read. A present Content-Encoding is the signal: Go strips it when it
 // decodes, so anything left is ours to handle. Unknown codings are left as is.
 func decodeBody(resp *http.Response) {
-	enc := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
-	var r io.ReadCloser
-	switch enc {
-	case "gzip":
-		zr, err := gzip.NewReader(resp.Body)
-		if err != nil {
-			return // empty/truncated body on a header-only response: leave it
-		}
-		r = zr
-	case "br":
-		r = io.NopCloser(brotli.NewReader(resp.Body))
-	case "zstd":
-		zr, err := zstd.NewReader(resp.Body)
-		if err != nil {
-			return
-		}
-		r = zr.IOReadCloser()
-	case "deflate":
-		r = flate.NewReader(resp.Body)
-	default:
+	enc := resp.Header.Get("Content-Encoding")
+	if !Decodable(enc) {
 		return
 	}
+	// A HEAD/204/304 carries the header with no body: decoding would turn the
+	// empty body into a read error and hide the header from the caller.
+	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified ||
+		(resp.Request != nil && resp.Request.Method == http.MethodHead) {
+		return
+	}
+	r, ok := NewDecoder(enc, resp.Body)
 	resp.Body = &decodedBody{r, resp.Body}
+	if !ok {
+		return // empty or not the declared coding: the bytes pass through untouched
+	}
 	resp.Header.Del("Content-Encoding")
 	resp.Header.Del("Content-Length")
 	resp.ContentLength = -1
 	resp.Uncompressed = true
+}
+
+// Decodable reports whether enc is a single content-coding NewDecoder handles.
+func Decodable(enc string) bool {
+	switch strings.ToLower(strings.TrimSpace(enc)) {
+	case "gzip", "br", "zstd", "deflate":
+		return true
+	}
+	return false
+}
+
+// NewDecoder returns a reader of body decoded per enc (gzip, br, zstd, deflate)
+// and true. It returns false with a reader of body's bytes untouched when enc is
+// not one of those, or body is empty or does not start like the declared coding:
+// peeking (not reading) the magic bytes means a mislabeled body loses nothing.
+// Closing the reader does not close body. Shared by the governed transport and
+// the capture proxy, which decodes for clients whose Accept-Encoding it replaced.
+func NewDecoder(enc string, body io.Reader) (io.ReadCloser, bool) {
+	enc = strings.ToLower(strings.TrimSpace(enc))
+	br := bufio.NewReader(body)
+	h, _ := br.Peek(2)
+	switch {
+	case enc == "gzip" && len(h) == 2 && h[0] == 0x1f && h[1] == 0x8b:
+		zr, err := gzip.NewReader(br)
+		if err != nil {
+			return io.NopCloser(errReader{err}), true
+		}
+		return zr, true
+	case enc == "br" && len(h) > 0:
+		return io.NopCloser(brotli.NewReader(br)), true
+	case enc == "zstd" && len(h) > 0:
+		// One goroutine and the browsers' 8 MB window cap (RFC 9659): the target
+		// controls this stream, and the defaults would let it claim far more memory.
+		zr, err := zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(8<<20))
+		if err != nil {
+			return io.NopCloser(errReader{err}), true
+		}
+		return zr.IOReadCloser(), true
+	case enc == "deflate" && len(h) == 2:
+		// HTTP "deflate" is zlib-wrapped (RFC 9110), but some servers send raw
+		// deflate; accept both, as browsers do, by checking for a zlib header.
+		if h[0]&0x0f == 8 && (uint16(h[0])<<8|uint16(h[1]))%31 == 0 {
+			zr, err := zlib.NewReader(br)
+			if err != nil {
+				return io.NopCloser(errReader{err}), true
+			}
+			return zr, true
+		}
+		return flate.NewReader(br), true
+	}
+	return io.NopCloser(br), false
 }
 
 // decodedBody closes both the decompressor and the underlying body (which
@@ -638,6 +683,12 @@ type decodedBody struct {
 	io.ReadCloser
 	orig io.Closer
 }
+
+// errReader reports a decoder that failed after consuming the body's header, so
+// the caller sees the error rather than silently truncated bytes.
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
 
 func (d *decodedBody) Close() error {
 	d.ReadCloser.Close()
@@ -670,6 +721,11 @@ func (t *transport) shape(req *http.Request) *http.Request {
 		if req.Header.Get("User-Agent") != ua {
 			set("User-Agent", ua)
 		}
+		// A browser UA from the operator needs a browser Accept-Encoding too, not
+		// Go's bare "gzip"; send decodes it like the persona's.
+		if ae := browserEncodings(ua); ae != "" && req.Header.Get("Accept-Encoding") == "" {
+			set("Accept-Encoding", ae)
+		}
 	} else {
 		p := personaFor(personaKeyForTask(task, host))
 		personified := false
@@ -687,9 +743,8 @@ func (t *transport) shape(req *http.Request) *http.Request {
 			}
 		}
 		// Accept-Encoding must match the identity too (Go sends only "gzip"). We own
-		// the response here, so send the browser's codings and decode them in send;
-		// only on the governed transport, never the proxy (ScrubRequest), where the
-		// real client would have to decode what it did not ask for.
+		// the response here, so send the browser's codings and decode them in send.
+		// (The proxy does the same in ScrubRequest and decodes for its client.)
 		if personified && p.AcceptEncoding != "" && req.Header.Get("Accept-Encoding") == "" {
 			set("Accept-Encoding", p.AcceptEncoding)
 		}

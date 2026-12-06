@@ -89,6 +89,19 @@ func personaFamilyFor(task, host string) string {
 // custom tool, or a rule set it) is kept.
 var toolUserAgent = regexp.MustCompile(`(?i)^(go-http-client|norma|artex|lumen|curl|wget|python-(?:requests|urllib|http)|libwww|java/|apache-httpclient|okhttp|axios|node-fetch|undici|scrapy|aiohttp|httpx|gobuster|ffuf|feroxbuster|dirsearch)\b`)
 
+// browserEncodings is the Accept-Encoding the browser behind ua sends, or ""
+// when ua is not a browser's (a non-browser UA keeps the client's own value).
+// Safari has no zstd; Chromium and Firefox do, as the personas say.
+func browserEncodings(ua string) string {
+	if !strings.HasPrefix(ua, "Mozilla/") {
+		return ""
+	}
+	if strings.Contains(ua, "Safari/") && !strings.Contains(ua, "Chrome/") && !strings.Contains(ua, "Chromium/") {
+		return "gzip, deflate, br"
+	}
+	return "gzip, deflate, br, zstd"
+}
+
 // isToolUserAgent reports whether ua is a known tool default rather than a
 // deliberate identity.
 func isToolUserAgent(ua string) bool { return toolUserAgent.MatchString(strings.TrimSpace(ua)) }
@@ -130,7 +143,7 @@ func (p Persona) setClientHints(set func(k, v string)) {
 // persona's (with coherent client hints), missing browser headers are filled on
 // document-like GETs, and Accept-Language is filled everywhere. Headers the
 // caller set deliberately are never overwritten. Idempotent.
-func applyPersona(h http.Header, p Persona, method string) {
+func applyPersona(h http.Header, p Persona, method string) (personified bool) {
 	set := func(k, v string) {
 		if v == "" {
 			h.Del(k)
@@ -138,7 +151,6 @@ func applyPersona(h http.Header, p Persona, method string) {
 			h.Set(k, v)
 		}
 	}
-	personified := false
 	if ua := h.Get("User-Agent"); ua == "" || isToolUserAgent(ua) {
 		h.Set("User-Agent", p.UserAgent)
 		p.setClientHints(set)
@@ -156,6 +168,7 @@ func applyPersona(h http.Header, p Persona, method string) {
 	if h.Get("Accept-Language") == "" {
 		h.Set("Accept-Language", p.AcceptLanguage)
 	}
+	return personified
 }
 
 // ScrubRequest shapes one proxied request's headers under the current noise
@@ -166,12 +179,31 @@ func applyPersona(h http.Header, p Persona, method string) {
 // never touched. No-op headers keep their values.
 func ScrubRequest(h http.Header, hostKey, method, targetURL string) {
 	p := personaFor(personaKeyForTask("", hostKey))
-	applyPersona(h, p, method)
+	// A tool's Accept-Encoding (curl: none, or its own --compressed list) beside
+	// a browser UA is a tell: send the persona's, and the proxy decodes the
+	// response back to identity for the client (ProxyDecodes), which every client
+	// accepts. A Range request keeps the client's: its offsets name encoded bytes.
+	if applyPersona(h, p, method) && p.AcceptEncoding != "" && h.Get("Range") == "" {
+		h.Set("Accept-Encoding", p.AcceptEncoding)
+	}
 	if h.Get("Referer") == "" {
 		if ref := Current().referer(hostKey, targetURL); ref != "" {
 			h.Set("Referer", ref)
 		}
 	}
+}
+
+// ProxyDecodes reports whether the capture proxy must decode a response to
+// identity before the client gets it: the request (h, as sent upstream) carries
+// the Accept-Encoding ScrubRequest put there, so the client may not handle the
+// coding. A client that sent that same value itself just gets identity, which
+// it accepts too.
+func ProxyDecodes(h http.Header, hostKey string) bool {
+	if CurrentProfile().RPS <= 0 {
+		return false
+	}
+	ae := personaFor(personaKeyForTask("", hostKey)).AcceptEncoding
+	return ae != "" && h.Get("Accept-Encoding") == ae
 }
 
 // TrackPage records that rawURL on hostKey returned an HTML page, so later

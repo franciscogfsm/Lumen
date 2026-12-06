@@ -1,11 +1,13 @@
 package traffic
 
 import (
+	"bytes"
 	"database/sql"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -510,6 +512,7 @@ func (s *sink) Response(f *mproxy.Flow) {
 	if f.Request == nil || f.Response == nil {
 		return
 	}
+	decodeForClient(f)
 	if f.Request.URL != nil && egress.CurrentProfile().RPS > 0 {
 		host := egress.HostKey(f.Request.URL)
 		if f.Response.StatusCode >= 200 && f.Response.StatusCode < 400 &&
@@ -549,6 +552,36 @@ func (s *sink) Response(f *mproxy.Flow) {
 	if res.Changed {
 		f.Response.StatusCode, f.Response.Header, f.Response.Body = res.Response.Status, res.Response.Header, res.Response.Body
 	}
+}
+
+// maxClientDecoded caps a buffered body decoded for the client; a body that
+// inflates past it is sent as received (the client may then fail to read it).
+// shortcut: a bomb-sized body keeps its coding, stream-decode it if that matters.
+const maxClientDecoded = 64 << 20
+
+// decodeForClient undoes a Content-Encoding the client never negotiated: under
+// a noise profile ScrubRequest sends the persona's Accept-Encoding upstream in
+// place of the client's, so the target may answer br or zstd to curl. The
+// client gets identity bytes, which any client accepts; the recording and the
+// response rules then see the decoded body too.
+func decodeForClient(f *mproxy.Flow) {
+	res := f.Response
+	if f.Request.URL == nil || len(res.Body) == 0 || !egress.Decodable(res.Header.Get("Content-Encoding")) ||
+		!egress.ProxyDecodes(f.Request.Header, egress.HostKey(f.Request.URL)) {
+		return
+	}
+	r, ok := egress.NewDecoder(res.Header.Get("Content-Encoding"), bytes.NewReader(res.Body))
+	defer r.Close()
+	if !ok {
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r, maxClientDecoded+1))
+	if err != nil || len(body) > maxClientDecoded {
+		return
+	}
+	res.Body = body
+	res.Header.Del("Content-Encoding")
+	res.Header.Set("Content-Length", strconv.Itoa(len(body)))
 }
 
 // applyResponse runs the response phase (rules first, then hooks); a panic
@@ -685,6 +718,18 @@ func (s *sink) StreamResponseModifier(f *mproxy.Flow, in io.Reader) (out io.Read
 			out = in
 		}
 	}()
+	if f != nil && f.Stream && f.SSE == nil && f.Request != nil && f.Request.URL != nil && f.Response != nil &&
+		egress.Decodable(f.Response.Header.Get("Content-Encoding")) &&
+		egress.ProxyDecodes(f.Request.Header, egress.HostKey(f.Request.URL)) {
+		// A streamed response the client did not negotiate (see decodeForClient):
+		// decode on the fly; the headers are written after this hook returns.
+		r, ok := egress.NewDecoder(f.Response.Header.Get("Content-Encoding"), in)
+		in = r // even undecoded: the peeked bytes live in r now
+		if ok {
+			f.Response.Header.Del("Content-Encoding")
+			f.Response.Header.Del("Content-Length")
+		}
+	}
 	if s == nil || s.t == nil || f == nil || !f.Stream || f.SSE != nil {
 		return in
 	}
