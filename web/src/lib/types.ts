@@ -1453,6 +1453,15 @@ export type TaskCredential = TaskCredentialInput & {
   updated_at: string;
 };
 
+// A named credential set (cookie/bearer/etc headers) scoped to one task; the
+// authz_diff tool replays a request as each one to surface IDOR/BOLA.
+export type TaskSession = {
+  id: number;
+  task_id: number;
+  name: string;
+  headers: Record<string, string>;
+  created_at: string;
+};
 
 export interface AssetInterceptRule {
   id: number;

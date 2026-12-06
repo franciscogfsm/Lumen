@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -133,25 +134,17 @@ func assertEmbeddedApplied(t *testing.T, d *DB) []appliedMigration {
 		}
 	}
 	applied := readApplied(t, d)
-	want := []struct {
-		version int
-		name    string
-	}{{1, llmRecordsMigration}, {2, llmUsageMigration}, {3, "0003_task_scope_icp_index.sql"}, {4, "0004_llm_usage_ts_index.sql"},
-		{5, "0005_traffic_rewrite_rules.sql"}, {6, "0006_activity_outbox.sql"}, {7, "0007_finding_report_state.sql"},
-		{8, "0008_traffic_evidence_rewrite_flag.sql"}, {9, "0009_llm_context.sql"}, {10, "0010_dashboard_usage_indexes.sql"},
-		{11, "0011_traffic_tamper_hooks.sql"}, {12, "0012_lesson_withdrawn.sql"}}
+	// Every shipped migration, so a new NNNN file does not break this check.
+	want, err := loadMigrations(migrationsFS())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(applied) != len(want) {
-		t.Fatalf("schema_migrations = %+v, want versions 1 to 12", applied)
+		t.Fatalf("schema_migrations = %+v, want versions 1 to %d", applied, len(want))
 	}
 	for i, w := range want {
-		content, err := fs.ReadFile(migrationsFS(), w.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(content)
-		got := applied[i]
-		if got.version != w.version || got.name != w.name || got.checksum != hex.EncodeToString(sum[:]) {
-			t.Errorf("schema_migrations row %d = %+v, want version %d name %s checksum %x", i, got, w.version, w.name, sum)
+		if got := applied[i]; got.version != w.version || got.name != w.name || got.checksum != w.checksum {
+			t.Errorf("schema_migrations row %d = %+v, want version %d name %s checksum %s", i, got, w.version, w.name, w.checksum)
 		}
 	}
 	return applied
@@ -287,6 +280,23 @@ func TestMigrationsApplyNewVersionOnceInOrder(t *testing.T) {
 		}
 		d.Close()
 	}
+}
+
+// The same migration checked out with CRLF (Windows autocrlf) or LF (Linux)
+// must open a database the other one migrated; a real edit still must not.
+func TestMigrationChecksumIgnoresLineEndings(t *testing.T) {
+	dsn := scratchDSN(t, "eol")
+	d, err := openWithMigrations(dsn, withEmbedded(t, fstest.MapFS{"0003_probe.sql": probeMigration}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	crlf := []byte(strings.ReplaceAll(string(probeMigration.Data), "\n", "\r\n"))
+	d, err = openWithMigrations(dsn, withEmbedded(t, fstest.MapFS{"0003_probe.sql": {Data: crlf}}))
+	if err != nil {
+		t.Fatalf("Open with CRLF copy of an LF-applied migration: %v", err)
+	}
+	d.Close()
 }
 
 func TestMigrationsFailClosed(t *testing.T) {
@@ -435,7 +445,7 @@ func TestLessonWithdrawnMigrationKeepsExistingEvidence(t *testing.T) {
 		`ALTER TABLE rsi_lesson_evidence DROP COLUMN withdrawn_at`,
 		string(migrationSQL),
 		`ALTER TABLE rsi_lesson_evidence DROP COLUMN withdrawn_at`,
-		`DELETE FROM schema_migrations WHERE version=12`,
+		`DELETE FROM schema_migrations WHERE version>=12`, // later ones too: a pending 0012 may not sit below an applied one
 		`INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,status)
 		 VALUES ('legacy-lesson','positive','xss','Confirmed xss: legacy','adopted')`,
 		`INSERT INTO rsi_lesson_evidence(lesson_id,source_kind,source_id,detail)
@@ -479,8 +489,8 @@ func TestLessonWithdrawnMigrationKeepsExistingEvidence(t *testing.T) {
 	}
 	check(d)
 	before := readApplied(t, d)
-	if last := before[len(before)-1]; last.version != 12 || last.name != migrationName {
-		t.Fatalf("last applied migration = %+v, want 0012", last)
+	if !slices.ContainsFunc(before, func(m appliedMigration) bool { return m.version == 12 && m.name == migrationName }) {
+		t.Fatalf("applied migrations = %+v, want 0012 among them", before)
 	}
 	d.Close()
 

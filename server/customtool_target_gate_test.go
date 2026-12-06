@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -203,6 +204,9 @@ func TestCustomHTTPRenderedTargetGated(t *testing.T) {
 // written in the template or formed by a parameter inside a host name. The
 // command does not run before an approval.
 func TestCustomCommandRenderedTargetGated(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("command templates use POSIX sh syntax (&&, touch); Windows runs them in PowerShell")
+	}
 	g := newGateServer(t)
 	on := true
 	task := g.newTask(t, db.TaskCreateOptions{TargetGate: &on})
@@ -618,6 +622,9 @@ func TestBypass_CustomScriptToolTargetNotGated(t *testing.T) {
 // and the custom tools reach their targets, and the gate writes no row and
 // resolves no name.
 func TestGateOffTaskIsUnchanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("command templates use POSIX sh syntax (&&, touch); Windows runs them in PowerShell")
+	}
 	g := newGateServer(t)
 	task := g.newTask(t, db.TaskCreateOptions{})
 	res := &countingResolver{answers: map[string][]string{"localhost": {"127.0.0.1"}}}

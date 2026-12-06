@@ -2786,5 +2786,16 @@
   "This session only": "Yalnızca bu oturum",
   "Hide images, fonts & CSS": "Görselleri, yazı tiplerini ve CSS'i gizle",
   "Close session view": "Oturum görünümünü kapat",
-  "Empty the list and show only new requests. Nothing is deleted.": "Listeyi boşaltır ve yalnızca yeni istekleri gösterir. Hiçbir şey silinmez."
+  "Empty the list and show only new requests. Nothing is deleted.": "Listeyi boşaltır ve yalnızca yeni istekleri gösterir. Hiçbir şey silinmez.",
+  "Session bank": "Oturum bankası",
+  "Named credential sets (cookie/bearer/etc headers) for this task. The authz_diff tool replays a request as each session to find access-control gaps (IDOR/BOLA); it is offered to the agent once at least two sessions exist. Seed pulls credentials the capture proxy already recorded.": "Bu görev için adlandırılmış kimlik bilgisi kümeleri (cookie/bearer vb. başlıklar). authz_diff aracı aynı isteği her oturum olarak yeniden oynatarak erişim denetimi açıklarını (IDOR/BOLA) bulur; araç ancak en az iki oturum varken ajana sunulur. “Trafikten doldur”, yakalama proxy'sinin zaten kaydettiği kimlik bilgilerini alır.",
+  "No sessions": "Oturum yok",
+  "Add one below, or seed from recorded traffic. Two or more are needed to compare principals.": "Aşağıdan bir tane ekleyin veya kaydedilmiş trafikten doldurun. Öznelleri karşılaştırmak için iki veya daha fazlası gerekir.",
+  "Delete session": "Oturumu sil",
+  "session name (e.g. admin, user1)": "oturum adı (örn. admin, user1)",
+  "one header per line, e.g.\nAuthorization: Bearer ...\nCookie: session=...": "satır başına bir başlık, örn.\nAuthorization: Bearer ...\nCookie: session=...",
+  "Add session": "Oturum ekle",
+  "Seed from traffic": "Trafikten doldur",
+  "{count} sessions seeded from recorded traffic": "Kaydedilen trafikten {count} oturum eklendi",
+  "No Cookie or Authorization header recorded yet for this task's scope": "Bu görevin kapsamı için henüz Cookie veya Authorization başlığı kaydedilmedi"
 }

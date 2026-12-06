@@ -162,6 +162,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 		// their schema is withheld (SearchExtraTools/ExecuteExtraTool), same as MCP.
 		if hostTools != nil {
 			ht, deferredBinds := hostTools()
+			ht = gateAuthzDiffVisibility(pg, agent.RunInfoFrom(ctx).TaskID, ht)
 			extra = append(extra, ht...)
 			for name, boundAgents := range deferredBinds {
 				if !contains(boundAgents, a.Key) {
@@ -189,6 +190,25 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 		}
 		return extra, def, cleanup
 	})
+}
+
+// gateAuthzDiffVisibility drops authz_diff from the host tools unless the run's
+// task has >=2 sessions, so the tool costs zero prompt tokens until it can do
+// anything (a matrix needs at least two principals). A non-task run (taskID 0)
+// never sees it. Every other tool passes through untouched.
+func gateAuthzDiffVisibility(pg *db.DB, taskID int64, ts []actool.CoreTool) []actool.CoreTool {
+	if taskID > 0 {
+		if n, err := pg.CountTaskSessions(taskID); err == nil && n >= 2 {
+			return ts
+		}
+	}
+	out := make([]actool.CoreTool, 0, len(ts))
+	for _, t := range ts {
+		if t.Name() != "authz_diff" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func idSet(ids []int64) map[int64]bool {

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -194,7 +195,15 @@ func TestRecordCoverageToolWritesEntry(t *testing.T) {
 	if res.IsError || !strings.Contains(res.Flatten(), "missing_evidence") {
 		t.Fatalf("result=%+v", res)
 	}
-	if s := ts.coverageLedgerBlock(false, newDataEnvelope()); !strings.Contains(s, "missing_evidence /q sqli") {
+	if s := ts.coverageLedgerBlock(false, newDataEnvelope()); !strings.Contains(s, "entries 1 (no_issue_found 1)") {
 		t.Fatalf("planner line=%q", s)
+	}
+	// Unrecorded mandatory classes lead the planner's top gaps, so look in the full ledger.
+	l, err := d.Assets().CoverageLedger(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(l.Gaps, func(g db.CoverageGap) bool { return g.String() == "missing_evidence /q sqli" }) {
+		t.Fatalf("gaps=%v, want missing_evidence /q sqli", l.Gaps)
 	}
 }

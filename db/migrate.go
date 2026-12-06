@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Versioned migrations, applied by Open after schema.sql (rules in the package
@@ -92,6 +93,19 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 	return out, nil
 }
 
+// otherEOLChecksum hashes sql with its line endings flipped (CRLF <-> LF). A
+// Windows checkout with core.autocrlf embeds CRLF files, a Linux build LF ones;
+// both are the same published migration and must open the same database.
+func otherEOLChecksum(sql string) string {
+	if strings.Contains(sql, "\r\n") {
+		sql = strings.ReplaceAll(sql, "\r\n", "\n")
+	} else {
+		sql = strings.ReplaceAll(sql, "\n", "\r\n")
+	}
+	sum := sha256.Sum256([]byte(sql))
+	return hex.EncodeToString(sum[:])
+}
+
 // applyMigrations brings the database up to the migrations in fsys. conn must
 // be the connection that holds the schema advisory lock (see Open); every
 // statement runs on it, so nothing here waits on that lock again.
@@ -148,7 +162,7 @@ func applyMigrations(ctx context.Context, conn *sql.Conn, fsys fs.FS) error {
 		if r.name != m.name {
 			return fmt.Errorf("migration %04d: database records file %s but this binary has %s", v, r.name, m.name)
 		}
-		if r.checksum != m.checksum {
+		if r.checksum != m.checksum && r.checksum != otherEOLChecksum(m.sql) {
 			return fmt.Errorf("migration %04d (%s): checksum changed since it was applied (database %s, file %s); published migrations must not be edited", v, m.name, r.checksum, m.checksum)
 		}
 	}

@@ -37,6 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { setVisibleInterval } from "@/lib/polling";
 import type { LLMProfile, Task } from "@/lib/types";
 
 import { AssetsTab } from "./_tabs/assets-tab";
@@ -49,8 +50,8 @@ import { InterceptTab } from "./_tabs/intercept-tab";
 import { OverviewTab } from "./_tabs/overview-tab";
 import { ReportTab } from "./_tabs/report-tab";
 import { RetestsTab } from "./_tabs/retests-tab";
+import { SessionBankTab } from "./_tabs/session-bank-tab";
 import { SessionsTab } from "./_tabs/sessions-tab";
-import { setVisibleInterval } from "@/lib/polling";
 
 const TABS = [
   { value: "sessions", label: t("Sessions") },
@@ -61,6 +62,7 @@ const TABS = [
   { value: "retests", label: t("Retests") },
   { value: "assets", label: t("Test assets") },
   { value: "credentials", label: t("Credentials") },
+  { value: "session-bank", label: t("Session bank") },
   { value: "coverage", label: t("Asset coverage") },
   { value: "intercept", label: t("Interception approval") },
   { value: "report", label: t("Report") },
@@ -102,7 +104,11 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
       : (activeProfile?.name ?? (activeID ? t("Config #{id}", { id: activeID }) : t("Follow default config")));
   const activeIndex = chain.indexOf(activeID);
   const backupCount = activeIndex >= 0 ? Math.max(0, chain.length - activeIndex - 1) : 0;
-  const currentTitle = [currentLabel, activeProfile?.model, backupCount > 0 ? t("{count} backups", { count: backupCount }) : ""]
+  const currentTitle = [
+    currentLabel,
+    activeProfile?.model,
+    backupCount > 0 ? t("{count} backups", { count: backupCount }) : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   let editorDescription = t(
@@ -168,7 +174,9 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
         >
           <BrainIcon data-icon="inline-start" />
           <span className="hidden max-w-36 truncate lg:inline">{currentLabel}</span>
-          {!task.llm_rotate && backupCount > 0 && <span className="hidden text-muted-foreground xl:inline">+{backupCount}</span>}
+          {!task.llm_rotate && backupCount > 0 && (
+            <span className="hidden text-muted-foreground xl:inline">+{backupCount}</span>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent ref={popoverContentRef} align="start" className="w-[min(28rem,calc(100vw-2rem))] gap-4 p-4">
@@ -318,7 +326,9 @@ function TaskDetailInner() {
   if (!task) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
-        <p className="text-muted-foreground">{loaded ? t("Task {id} was deleted, archived, or does not exist", { id }) : t("Loading…")}</p>
+        <p className="text-muted-foreground">
+          {loaded ? t("Task {id} was deleted, archived, or does not exist", { id }) : t("Loading…")}
+        </p>
         {loaded && (
           <Button asChild variant="outline">
             <Link href="/function/tasks">
@@ -334,7 +344,9 @@ function TaskDetailInner() {
   const terminal = ["done", "failed", "timeout"].includes(task.status);
   const archiveLifecycleEligible = terminal || paused || task.status === "paused";
   const canArchive = archiveLifecycleEligible && !task.archive_blocked_by_task_id;
-  let archiveDisabledReason = task.queued ? t("Queued tasks must be paused first") : t("Running tasks must be paused first");
+  let archiveDisabledReason = task.queued
+    ? t("Queued tasks must be paused first")
+    : t("Running tasks must be paused first");
   if (archiveLifecycleEligible && task.archive_blocked_by_task_id) {
     archiveDisabledReason = t(
       "The task is directly inherited by unarchived task #{id}; archive the dependent task first",
@@ -370,78 +382,87 @@ function TaskDetailInner() {
       {/* Top fixed area */}
       <header className="sticky top-0 z-20 px-3 pt-3 md:px-6">
         <div className="overflow-hidden rounded-3xl border border-border/80 bg-card/85 shadow-[0_1px_0_0_rgb(255_255_255/0.06)_inset,0_10px_30px_-14px_rgb(0_0_0/0.25)] backdrop-blur-xl">
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-2 sm:flex-nowrap">
-          <SidebarOpenTrigger className="rounded-full" />
-          <Button asChild variant="ghost" size="icon-sm" className="rounded-full" aria-label={t("Back to tasks")}>
-            <Link href="/function/tasks">
-              <ArrowLeftIcon />
-            </Link>
-          </Button>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-w-0 items-center gap-2">
-              <h1 className="min-w-0 truncate font-semibold text-base tracking-tight" title={task.name || task.description}>
-                {task.name || task.description}
-              </h1>
-              <code className="hidden shrink-0 rounded-full border bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
-                {task.id}
-              </code>
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-3 pb-2 sm:flex-nowrap">
+            <SidebarOpenTrigger className="rounded-full" />
+            <Button asChild variant="ghost" size="icon-sm" className="rounded-full" aria-label={t("Back to tasks")}>
+              <Link href="/function/tasks">
+                <ArrowLeftIcon />
+              </Link>
+            </Button>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex min-w-0 items-center gap-2">
+                <h1
+                  className="min-w-0 truncate font-semibold text-base tracking-tight"
+                  title={task.name || task.description}
+                >
+                  {task.name || task.description}
+                </h1>
+                <code className="hidden shrink-0 rounded-full border bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
+                  {task.id}
+                </code>
+              </div>
+              {task.goal && (
+                <p className="truncate text-muted-foreground text-xs" title={task.goal}>
+                  {task.goal}
+                </p>
+              )}
             </div>
-            {task.goal && (
-              <p className="truncate text-muted-foreground text-xs" title={task.goal}>
-                {task.goal}
-              </p>
-            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
+              <StatusBadge domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} dot />
+              {canArchive ? (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>{archiveTrigger}</AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t("Archive task #{id}?", { id: task.id })}</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t(
+                          'The task graph, related records, exclusive assets and traffic, working files, and LLM history will be compressed into cold storage. Once archiving completes, restore it from the "Archived" tab of the task list.',
+                        )}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void archiveTask()}>{t("Confirm archive")}</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">{archiveTrigger}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>{archiveDisabledReason}</TooltipContent>
+                </Tooltip>
+              )}
+              <Button
+                size="sm"
+                variant={controlVariant}
+                className="rounded-full"
+                onClick={togglePause}
+                disabled={terminal}
+              >
+                {controlIcon}
+                {controlLabel}
+              </Button>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-          <TaskLLMControl task={task} profiles={profiles} onUpdated={load} />
-          <StatusBadge domain={terminal ? "task" : "engine"} value={terminal ? task.status : engineMode} dot />
-          {canArchive ? (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>{archiveTrigger}</AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("Archive task #{id}?", { id: task.id })}</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t(
-                      "The task graph, related records, exclusive assets and traffic, working files, and LLM history will be compressed into cold storage. Once archiving completes, restore it from the \"Archived\" tab of the task list.",
-                    )}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => void archiveTask()}>{t("Confirm archive")}</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex">{archiveTrigger}</span>
-              </TooltipTrigger>
-              <TooltipContent>{archiveDisabledReason}</TooltipContent>
-            </Tooltip>
-          )}
-          <Button size="sm" variant={controlVariant} className="rounded-full" onClick={togglePause} disabled={terminal}>
-            {controlIcon}
-            {controlLabel}
-          </Button>
+          {/* Tabs */}
+          <div className="no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden border-t border-border/60 px-2">
+            <TabsList variant="line" className="h-10 min-w-max gap-1">
+              {TABS.map((tabItem) => (
+                <TabsTrigger key={tabItem.value} value={tabItem.value}>
+                  {tabItem.label}
+                  {tabItem.value === "intercept" && interceptPendingCount > 0 && (
+                    <span className="ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white">
+                      {interceptPendingCount > 99 ? "99+" : interceptPendingCount}
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
           </div>
-        </div>
-        {/* Tabs */}
-        <div className="no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden border-t border-border/60 px-2">
-          <TabsList variant="line" className="h-10 min-w-max gap-1">
-            {TABS.map((tabItem) => (
-              <TabsTrigger key={tabItem.value} value={tabItem.value}>
-                {tabItem.label}
-                {tabItem.value === "intercept" && interceptPendingCount > 0 && (
-                  <span className="ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white">
-                    {interceptPendingCount > 99 ? "99+" : interceptPendingCount}
-                  </span>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
         </div>
       </header>
 
@@ -470,6 +491,9 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="credentials" className="mt-0">
           <CredentialsTab taskId={id} />
+        </TabsContent>
+        <TabsContent value="session-bank" className="mt-0">
+          <SessionBankTab taskId={id} />
         </TabsContent>
         <TabsContent value="coverage" className="mt-0">
           <CoverageGraphTab taskId={id} coverageEnabled={task?.coverage_enabled !== false} />

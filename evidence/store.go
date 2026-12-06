@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -107,6 +108,9 @@ func (s *Store) writeBody(r io.Reader, expectedLength int64, expectedHash string
 	}
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
+	}
+	if runtime.GOOS == "windows" {
+		return hash, nil // Windows cannot fsync a directory handle ("Access is denied")
 	}
 	d, err := os.Open(filepath.Dir(path))
 	if err != nil {

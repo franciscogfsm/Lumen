@@ -2786,5 +2786,16 @@
   "This session only": "仅本次会话",
   "Hide images, fonts & CSS": "隐藏图片、字体和 CSS",
   "Close session view": "关闭会话视图",
-  "Empty the list and show only new requests. Nothing is deleted.": "清空列表，只显示新请求。不会删除任何记录。"
+  "Empty the list and show only new requests. Nothing is deleted.": "清空列表，只显示新请求。不会删除任何记录。",
+  "Session bank": "会话库",
+  "Named credential sets (cookie/bearer/etc headers) for this task. The authz_diff tool replays a request as each session to find access-control gaps (IDOR/BOLA); it is offered to the agent once at least two sessions exist. Seed pulls credentials the capture proxy already recorded.": "本任务的命名凭据集（cookie/bearer 等请求头）。authz_diff 工具会以每个会话重放同一请求，以发现越权访问问题（IDOR/BOLA）；当至少存在两个会话时才会向智能体提供该工具。“从流量填充”会读取捕获代理已记录的凭据。",
+  "No sessions": "暂无会话",
+  "Add one below, or seed from recorded traffic. Two or more are needed to compare principals.": "在下方添加，或从已记录的流量填充。需要两个或以上才能对比不同主体。",
+  "Delete session": "删除会话",
+  "session name (e.g. admin, user1)": "会话名称（例如 admin、user1）",
+  "one header per line, e.g.\nAuthorization: Bearer ...\nCookie: session=...": "每行一个请求头，例如\nAuthorization: Bearer ...\nCookie: session=...",
+  "Add session": "添加会话",
+  "Seed from traffic": "从流量填充",
+  "{count} sessions seeded from recorded traffic": "已从录制的流量中导入 {count} 个会话",
+  "No Cookie or Authorization header recorded yet for this task's scope": "尚未为此任务范围录制到 Cookie 或 Authorization 请求头"
 }
