@@ -2770,5 +2770,21 @@
   "Billed today · month": "Bugün · ay faturası",
   "By model": "Modele göre",
   "in the last {days} days": "son {days} günde",
-  "No usage in the last {days} days": "Son {days} günde kullanım yok"
+  "No usage in the last {days} days": "Son {days} günde kullanım yok",
+  "Open browser": "Tarayıcı aç",
+  "Browse through the recorder": "Kaydedici üzerinden gezin",
+  "Opens Chrome, Edge or Brave on a separate profile routed through the recording proxy. Every request it makes appears in this list as it happens.": "Chrome, Edge veya Brave tarayıcısını kayıt proxy'si üzerinden yönlendirilen ayrı bir profille açar. Yaptığı her istek gerçekleştiği anda bu listede görünür.",
+  "Start URL": "Başlangıç URL'si",
+  "Launch": "Başlat",
+  "Enter an http(s) address, e.g. example.com": "Bir http(s) adresi girin, örn. example.com",
+  "{browser} opened. Its requests show up here live.": "{browser} açıldı. İstekleri burada canlı görünür.",
+  "Lumen runs where it cannot open a window (Docker or a headless host). Run this in {shell}:": "Lumen pencere açamayan bir ortamda çalışıyor (Docker veya ekransız sunucu). Bunu {shell} içinde çalıştırın:",
+  "Copy command": "Komutu kopyala",
+  "Uses Chrome; swap in msedge or brave if that is your browser.": "Chrome kullanır; tarayıcınız buysa msedge veya brave ile değiştirin.",
+  "Refreshing every second. Click to stop.": "Her saniye yenileniyor. Durdurmak için tıklayın.",
+  "Browser session": "Tarayıcı oturumu",
+  "This session only": "Yalnızca bu oturum",
+  "Hide images, fonts & CSS": "Görselleri, yazı tiplerini ve CSS'i gizle",
+  "Close session view": "Oturum görünümünü kapat",
+  "Empty the list and show only new requests. Nothing is deleted.": "Listeyi boşaltır ve yalnızca yeni istekleri gösterir. Hiçbir şey silinmez."
 }

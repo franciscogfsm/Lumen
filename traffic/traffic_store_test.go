@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
@@ -124,7 +125,7 @@ func TestFullTextSearchMatchesBodies(t *testing.T) {
 
 	hits := func(term string) int {
 		t.Helper()
-		rows, err := tr.query(host, "", term, 0, 10)
+		rows, err := tr.query(host, "", term, 0, 10, false)
 		if err != nil {
 			t.Fatalf("body search for %q failed: %v", term, err)
 		}
@@ -145,7 +146,7 @@ func TestFullTextSearchMatchesBodies(t *testing.T) {
 	}
 
 	// Too-short terms are reported, not silently treated as "no match".
-	if _, err := tr.query(host, "", "ab", 0, 10); err == nil {
+	if _, err := tr.query(host, "", "ab", 0, 10, false); err == nil {
 		t.Fatal("a two-character body keyword should return an explicit error")
 	}
 }
@@ -212,7 +213,7 @@ func TestLargeBodySpillsButStaysSearchable(t *testing.T) {
 	}
 
 	// Searchable despite living on disk — the index was fed from memory.
-	rows, err := tr.query(host, "", marker, 0, 10)
+	rows, err := tr.query(host, "", marker, 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +250,7 @@ func TestBinaryBodyStaysOutOfIndex(t *testing.T) {
 		[]byte(strings.Repeat("x", maxInlineBody)+marker)...)
 	tr.record(newFlow(host, "GET", "/logo.png", nil, png, withRespType("image/png")))
 
-	rows, err := tr.query(host, "", marker, 0, 10)
+	rows, err := tr.query(host, "", marker, 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +415,33 @@ func TestPageFiltersAndSort(t *testing.T) {
 	}
 }
 
+func TestQueryHidesStaticAssetsByDefault(t *testing.T) {
+	tr, _ := openTraffic(t)
+	tr.record(newFlow("shop.example.com", "GET", "/api/cart", nil, []byte(`{}`)))
+	tr.record(newFlow("shop.example.com", "GET", "/app.js", nil, []byte("fetch('/api')"), withRespType("application/javascript")))
+	tr.record(newFlow("shop.example.com", "GET", "/logo.png", nil, []byte("png"), withRespType("image/png")))
+	tr.record(newFlow("shop.example.com", "GET", "/site.css", nil, []byte("a{}"), withRespType("text/css; charset=utf-8")))
+	tr.record(newFlow("shop.example.com", "GET", "/f.woff2", nil, []byte("font"), withRespType("font/woff2")))
+
+	if rows, err := tr.query("shop.example.com", "", "", 0, 10, false); err != nil || len(rows) != 2 {
+		t.Fatalf("default search should return the API call and the JS only, got %d rows err=%v", len(rows), err)
+	}
+	if rows, err := tr.query("shop.example.com", "", "", 0, 10, true); err != nil || len(rows) != 5 {
+		t.Fatalf("include_static should return all 5 rows, got %d rows err=%v", len(rows), err)
+	}
+
+	// The UI list and HAR export share the same filter through PageQuery.
+	if _, total, err := tr.Page(PageQuery{Host: "shop", RespMin: -1, RespMax: -1, HideStatic: true}, 0, 100); err != nil || total != 2 {
+		t.Fatalf("HideStatic page should match 2 rows, got %d err=%v", total, err)
+	}
+	if _, total, err := tr.Page(PageQuery{RespMin: -1, RespMax: -1, Since: time.Now().Add(time.Hour).Unix()}, 0, 100); err != nil || total != 0 {
+		t.Fatalf("Since in the future should match nothing, got %d err=%v", total, err)
+	}
+	if _, total, err := tr.Page(PageQuery{RespMin: -1, RespMax: -1, Since: time.Now().Add(-time.Hour).Unix()}, 0, 100); err != nil || total != 5 {
+		t.Fatalf("Since an hour ago should match all 5 rows, got %d err=%v", total, err)
+	}
+}
+
 func TestQueryHostPortAndURLForms(t *testing.T) {
 	tr, _ := openTraffic(t)
 	tr.record(newFlow("api.example.com:8082", "GET", "/admin", nil, []byte("8082")))
@@ -431,7 +459,7 @@ func TestQueryHostPortAndURLForms(t *testing.T) {
 		{name: "IPv6 host and port", host: "[2001:db8::1]:8443", want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := tr.query(tc.host, "", "", 0, 10)
+			rows, err := tr.query(tc.host, "", "", 0, 10, false)
 			if err != nil {
 				t.Fatal(err)
 			}

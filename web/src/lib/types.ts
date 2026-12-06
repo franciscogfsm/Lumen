@@ -939,6 +939,8 @@ export interface TrafficHARExportMeta {
 export interface TrafficResp {
   enabled: boolean;
   proxy?: string;
+  recorder?: string; // recording proxy address, set whether or not agent capture is on
+  now?: number; // server clock (unix seconds), the base for a session "since" filter
   count?: number; // global total (unfiltered)
   total?: number; // rows matching the current filter (for pagination)
   page?: number;

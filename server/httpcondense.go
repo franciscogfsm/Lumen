@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -36,8 +37,12 @@ func condenseResponseBody(ct string, body []byte, base *url.URL) (string, bool) 
 	switch {
 	case strings.Contains(media, "html"):
 		return condenseHTML(body, httpHTMLBudget, base)
-	case strings.Contains(media, "json"),
-		strings.HasPrefix(media, "text/"),
+	case strings.Contains(media, "json"):
+		// Compacting is lossless (same data parses out), but a pretty-printed
+		// body's indentation and newlines are tokens too; dropping them fits
+		// more real content under the budget. Non-JSON bodies pass through.
+		return clipText(compactJSON(body), httpTextBudget, "")
+	case strings.HasPrefix(media, "text/"),
 		strings.Contains(media, "xml"),
 		strings.Contains(media, "javascript"):
 		return clipText(string(body), httpTextBudget, "")
@@ -50,6 +55,16 @@ func condenseResponseBody(ct string, body []byte, base *url.URL) (string, bool) 
 		}
 		return fmt.Sprintf("[binary %s, %d bytes]", media, len(body)), len(body) > 0
 	}
+}
+
+// compactJSON strips insignificant whitespace from a JSON body; a body that is
+// not valid JSON (despite its content-type) is returned unchanged.
+func compactJSON(body []byte) string {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, body); err != nil {
+		return string(body)
+	}
+	return buf.String()
 }
 
 // isTextish reports whether a body without a usable content-type is printable

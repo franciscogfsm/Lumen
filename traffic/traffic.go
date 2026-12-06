@@ -1242,6 +1242,9 @@ type PageQuery struct {
 	RespMax   int64  // maximum resp_len, or -1 when unset
 	Sort      string // ts | status | resp_len (default ts)
 	Order     string // asc | desc (default desc)
+
+	Since      int64 // unix seconds; only exchanges recorded at or after it (0 = no bound)
+	HideStatic bool  // leave out images, fonts, CSS, audio and video
 }
 
 // rewriteFilterSQL turns a rewritten filter token into a SQL condition over
@@ -1312,6 +1315,12 @@ func (t *Traffic) pageWhere(f PageQuery) (where string, args []any) {
 	}
 	if f.RespMax >= 0 {
 		add("resp_len<=?", f.RespMax)
+	}
+	if f.Since > 0 {
+		add("ts>=?", f.Since)
+	}
+	if f.HideStatic {
+		add("NOT (" + staticContentSQL + ")")
 	}
 	if s := strings.TrimSpace(f.Query); s != "" {
 		like := "%" + s + "%"
@@ -2339,7 +2348,7 @@ func (t *Traffic) legacyBlobRefs(refs map[string]struct{}) error {
 // query returns one page of exchange metadata filtered by host and/or a url
 // substring. Default page size is intentionally small (3) to keep tool results
 // lightweight and capped at 10; page is 0-based (page*limit offset).
-func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([]ExchangeMeta, error) {
+func (t *Traffic) query(host, contains, bodyContains string, page, limit int, includeStatic bool) ([]ExchangeMeta, error) {
 	if limit <= 0 {
 		limit = 3
 	}
@@ -2386,6 +2395,11 @@ func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([
 		q += ` AND ` + cond
 		args = append(args, arg)
 	}
+	if !includeStatic {
+		// A browsing session is mostly images, fonts and CSS; an agent paging
+		// past them spends tokens on nothing. JS stays: it carries endpoints.
+		q += ` AND NOT (` + staticContentSQL + `)`
+	}
 	q += ` ORDER BY ts DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, page*limit)
 	rows, err := t.db.Query(q, args...)
@@ -2403,6 +2417,10 @@ func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([
 	}
 	return out, rows.Err()
 }
+
+const staticContentSQL = `COALESCE(content_type,'') LIKE 'image/%' OR COALESCE(content_type,'') LIKE 'font/%' OR ` +
+	`COALESCE(content_type,'') LIKE '%font%' OR COALESCE(content_type,'') LIKE 'text/css%' OR ` +
+	`COALESCE(content_type,'') LIKE 'audio/%' OR COALESCE(content_type,'') LIKE 'video/%'`
 
 // normalizeSearchHost accepts the forms agents commonly have at hand while
 // keeping the stored host (URL.Hostname()) as the canonical host key. A port,
@@ -2454,11 +2472,12 @@ func (t *Traffic) Tools() []actool.CoreTool {
 		Schema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"host":          map[string]any{"type": "string", "description": "Filter by host (required; e.g. '107.172.96.177', '107.172.96.177:8082', or 'http://107.172.96.177:8082/path')"},
-				"contains":      map[string]any{"type": "string", "description": "URL substring filter (optional, e.g. 'api' / 'login')"},
-				"body_contains": map[string]any{"type": "string", "description": "Full-text body search (optional, at least 3 characters); matches request/response headers and bodies, e.g. 'password' / 'root:x:0' / 'internal test'"},
-				"limit":         map[string]any{"type": "integer", "description": "Page size, default 3, max 10"},
-				"page":          map[string]any{"type": "integer", "description": "Page number starting at 0, default 0 (paginated by ts descending)"},
+				"host":           map[string]any{"type": "string", "description": "Filter by host (required; e.g. '107.172.96.177', '107.172.96.177:8082', or 'http://107.172.96.177:8082/path')"},
+				"contains":       map[string]any{"type": "string", "description": "URL substring filter (optional, e.g. 'api' / 'login')"},
+				"body_contains":  map[string]any{"type": "string", "description": "Full-text body search (optional, at least 3 characters); matches request/response headers and bodies, e.g. 'password' / 'root:x:0' / 'internal test'"},
+				"limit":          map[string]any{"type": "integer", "description": "Page size, default 3, max 10"},
+				"page":           map[string]any{"type": "integer", "description": "Page number starting at 0, default 0 (paginated by ts descending)"},
+				"include_static": map[string]any{"type": "boolean", "description": "Also return images, fonts, CSS, audio and video (hidden by default; JS is always included)"},
 			},
 			"required": []any{"host"},
 		},
@@ -2470,12 +2489,13 @@ func (t *Traffic) Tools() []actool.CoreTool {
 				BodyContains   string `json:"body_contains"`
 				Limit          int
 				Page           int
+				IncludeStatic  bool `json:"include_static"`
 			}
 			_ = json.Unmarshal(in, &a)
 			if strings.TrimSpace(a.Host) == "" {
 				return actool.Errorf("host is a required parameter: specify a bare host, host:port, or full URL to avoid a full-database scan."), nil
 			}
-			rows, err := t.query(a.Host, a.Contains, a.BodyContains, a.Page, a.Limit)
+			rows, err := t.query(a.Host, a.Contains, a.BodyContains, a.Page, a.Limit, a.IncludeStatic)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}

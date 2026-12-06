@@ -291,7 +291,7 @@ func TestRewriteAppliedRecordsOriginals(t *testing.T) {
 
 	h := "127.0.0.1"
 	for term, found := range map[string]bool{"client body": true, "target body": true, "rewritten request": false, "REWRITTEN-RESPONSE": false, "/rewritten": false} {
-		rows, err := tr.query(h, "", term, 0, 10)
+		rows, err := tr.query(h, "", term, 0, 10, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -873,6 +873,8 @@ export const api = {
       respMax?: string;
       sort?: string;
       order?: string;
+      since?: number;
+      hideStatic?: boolean;
     } = {},
   ) =>
     get<TrafficResp>(
@@ -887,7 +889,9 @@ export const api = {
         (opts.respMin ? `&resp_min=${encodeURIComponent(opts.respMin)}` : "") +
         (opts.respMax ? `&resp_max=${encodeURIComponent(opts.respMax)}` : "") +
         (opts.sort ? `&sort=${encodeURIComponent(opts.sort)}` : "") +
-        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : ""),
+        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : "") +
+        (opts.since ? `&since=${opts.since}` : "") +
+        (opts.hideStatic ? "&static=hide" : ""),
     ),
   trafficExchange: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
   // One page of a WebSocket/SSE exchange's messages, in order.
@@ -904,6 +908,9 @@ export const api = {
     if (!r.ok) throw new Error(t("Blob download failed: {error}", { error: r.status }));
     return new Uint8Array(await r.arrayBuffer());
   },
+  // Opens a browser on the Lumen host routed through the recording proxy.
+  // 501 (ApiError) = no browser or display there, e.g. Lumen runs in Docker.
+  trafficOpenBrowser: (url: string) => post<{ browser: string; url: string }>(`/traffic/browser`, { url }),
   // Re-sends an edited request through the proxy (bypasses capture rewrite rules
   // unless req.apply_rules is true). Errors carry the HTTP status (ApiError):
   // 413 body too large, 502 proxy/upstream, 503 capture off, 504 timeout.
@@ -934,6 +941,8 @@ export const api = {
       rewritten?: string;
       respMin?: string;
       respMax?: string;
+      since?: number;
+      hideStatic?: boolean;
     } = {},
   ): Promise<TrafficHARExportMeta> => {
     if (MOCK) throw new Error(t("HAR export is not available in mock mode"));
@@ -947,6 +956,8 @@ export const api = {
     if (opts.rewritten && opts.rewritten !== "all") qs.set("rewritten", opts.rewritten);
     if (opts.respMin) qs.set("resp_min", opts.respMin);
     if (opts.respMax) qs.set("resp_max", opts.respMax);
+    if (opts.since) qs.set("since", String(opts.since));
+    if (opts.hideStatic) qs.set("static", "hide");
     const suffix = qs.toString();
     const token = getToken();
     const r = await fetch(`/api/traffic/export/har${suffix ? `?${suffix}` : ""}`, {

@@ -12,6 +12,8 @@ import {
   FilterXIcon,
   ListChecksIcon,
   Loader2Icon,
+  PauseIcon,
+  PlayIcon,
   RadioTowerIcon,
   SearchIcon,
   Trash2Icon,
@@ -52,6 +54,7 @@ import type { TrafficDetail, TrafficExchange, TrafficHARImportResult, TrafficHos
 import { cn } from "@/lib/utils";
 import { intlLocale, t } from "@/i18n";
 
+import { BrowserLauncher } from "./_components/browser-launcher";
 import { ReplayPanel } from "./_components/replay-panel";
 import { StreamMessagesPanel } from "./_components/stream-messages";
 import { TamperHooksPanel } from "./_components/tamper-hooks-panel";
@@ -164,6 +167,14 @@ export default function TrafficPage() {
   const [deleteMode, setDeleteMode] = React.useState<"filter" | "selected" | "all" | null>(null); // null = dialog closed
   const [deleting, setDeleting] = React.useState(false);
   const [reloadTick, setReloadTick] = React.useState(0); // manual refetch trigger
+  // Recorder browser session: live = refresh every second and animate arrivals;
+  // a session that is not live is paused (no refresh at all).
+  const [session, setSession] = React.useState<{ since: number; host: string } | null>(null);
+  const [live, setLive] = React.useState(false);
+  const [sessionOnly, setSessionOnly] = React.useState(true);
+  const [hideStatic, setHideStatic] = React.useState(false);
+  const since = session && sessionOnly ? session.since : 0;
+  const paused = session !== null && !live;
 
   // HAR 1.2 import/export state
   const harInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -217,7 +228,7 @@ export default function TrafficPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values intentionally trigger a page reset.
   React.useEffect(() => {
     setPage(0);
-  }, [hostQ, queryQ, method, size, bodyQ, pathQ, statusFilter, rewrittenFilter, respMinQ, respMaxQ, sort]);
+  }, [hostQ, queryQ, method, size, bodyQ, pathQ, statusFilter, rewrittenFilter, respMinQ, respMaxQ, sort, since, hideStatic]);
 
   // Load the current page. Auto-refresh only on page 0 (newest) so paging back
   // through history isn't yanked out from under the user.
@@ -235,6 +246,8 @@ export default function TrafficPage() {
           respMax: respMaxQ,
           sort: sort.field,
           order: sort.direction,
+          since,
+          hideStatic,
         })
         .then((r) => {
           if (alive) setTraffic(r);
@@ -253,9 +266,9 @@ export default function TrafficPage() {
     };
     load();
     const stopPolling = setVisibleInterval(() => {
-      if (page !== 0) return; // only auto-refresh the newest page
+      if (page !== 0 || paused) return; // only auto-refresh the newest page
       load();
-    }, 5000);
+    }, live ? 1000 : 5000);
     return () => {
       alive = false;
       stopPolling();
@@ -274,6 +287,10 @@ export default function TrafficPage() {
     respMaxQ,
     sort,
     reloadTick,
+    live,
+    paused,
+    since,
+    hideStatic,
   ]);
 
   // Delete traffic for the current host filter (substring) or the checked
@@ -431,6 +448,8 @@ export default function TrafficPage() {
         rewritten: rewrittenFilter,
         respMin: respMinQ,
         respMax: respMaxQ,
+        since,
+        hideStatic,
       });
       if (meta.truncated) {
         toast.warning(
@@ -479,6 +498,19 @@ export default function TrafficPage() {
           <span className="text-xs text-muted-foreground tabular-nums">
             {t("{count} records", { count: traffic?.count ?? 0 })}
           </span>
+          <BrowserLauncher
+            recorder={traffic?.recorder}
+            onLaunched={(h) => {
+              setHost(h);
+              setHostQ(h); // skip the debounce so the list narrows at once
+              setPage(0);
+              // Server clock from the last poll: a little early, never late.
+              setSession({ since: traffic?.now ?? Math.floor(Date.now() / 1000), host: h });
+              setSessionOnly(true);
+              setHideStatic(true);
+              setLive(true);
+            }}
+          />
           <input
             ref={harInputRef}
             type="file"
@@ -524,6 +556,94 @@ export default function TrafficPage() {
         </TabsContent>
 
         <TabsContent value="exchanges" className="mt-0 flex min-h-0 flex-1 flex-col gap-4">
+          {session && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 text-sm">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase",
+                  live ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
+                )}
+              >
+                <span className="relative flex size-2">
+                  {live && (
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75" />
+                  )}
+                  <span
+                    className={cn("relative inline-flex size-2 rounded-full", live ? "bg-red-500" : "bg-muted-foreground")}
+                  />
+                </span>
+                {live ? t("Live") : t("Paused")}
+              </span>
+              <span className="text-muted-foreground text-xs">
+                {session.host ? (
+                  <span className="font-mono text-foreground">{session.host}</span>
+                ) : (
+                  t("Browser session")
+                )}
+                {" · "}
+                <span className="tabular-nums">{t("{count} requests", { count: traffic?.total ?? 0 })}</span>
+              </span>
+              <label htmlFor="traffic-session-only" className="flex cursor-pointer items-center gap-1.5 text-xs">
+                <Checkbox id="traffic-session-only" checked={sessionOnly} onCheckedChange={(v) => setSessionOnly(v === true)} />
+                {t("This session only")}
+              </label>
+              <label htmlFor="traffic-hide-static" className="flex cursor-pointer items-center gap-1.5 text-xs">
+                <Checkbox id="traffic-hide-static" checked={hideStatic} onCheckedChange={(v) => setHideStatic(v === true)} />
+                {t("Hide images, fonts & CSS")}
+              </label>
+              <div className="ml-auto flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7"
+                  title={t("Empty the list and show only new requests. Nothing is deleted.")}
+                  onClick={() => {
+                    // DevTools-style clear: move the session start, keep every record.
+                    setSession({ ...session, since: traffic?.now ?? Math.floor(Date.now() / 1000) });
+                    setSessionOnly(true);
+                    setSelected(null);
+                  }}
+                >
+                  <EraserIcon className="size-3.5" />
+                  {t("Clear")}
+                </Button>
+                {hostQ && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={deleting}
+                    onClick={() => setDeleteMode("filter")}
+                  >
+                    <Trash2Icon className="size-3.5" />
+                    {t("Delete")}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7"
+                  title={live ? t("Refreshing every second. Click to stop.") : undefined}
+                  onClick={() => setLive((v) => !v)}
+                >
+                  {live ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
+                  {live ? t("Pause") : t("Resume")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("Close session view")}
+                  onClick={() => {
+                    setSession(null);
+                    setLive(false);
+                    setHideStatic(false);
+                  }}
+                >
+                  <XIcon className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
 
       {harError ? (
         <Alert variant="destructive" className="flex items-center justify-between gap-2 py-2">
@@ -891,7 +1011,12 @@ export default function TrafficPage() {
                 {exchanges.map((e) => (
                   <TableRow
                     key={e.id}
-                    className={cn("cursor-pointer", selected?.id === e.id && "bg-accent hover:bg-accent")}
+                    className={cn(
+                      "cursor-pointer",
+                      // Rows mount once per id, so only arrivals since going live animate.
+                      live && "animate-in fade-in-0 slide-in-from-top-1 duration-500",
+                      selected?.id === e.id && "bg-accent hover:bg-accent",
+                    )}
                     onClick={() => setSelected(e)}
                   >
                     <TableCell>

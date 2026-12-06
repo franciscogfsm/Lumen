@@ -2770,5 +2770,21 @@
   "Billed today · month": "今日 · 本月计费",
   "By model": "按模型",
   "in the last {days} days": "最近 {days} 天",
-  "No usage in the last {days} days": "最近 {days} 天无用量"
+  "No usage in the last {days} days": "最近 {days} 天无用量",
+  "Open browser": "打开浏览器",
+  "Browse through the recorder": "通过记录代理浏览",
+  "Opens Chrome, Edge or Brave on a separate profile routed through the recording proxy. Every request it makes appears in this list as it happens.": "以独立配置文件打开 Chrome、Edge 或 Brave，并经由记录代理转发。它发出的每个请求都会实时出现在此列表中。",
+  "Start URL": "起始 URL",
+  "Launch": "启动",
+  "Enter an http(s) address, e.g. example.com": "请输入 http(s) 地址，例如 example.com",
+  "{browser} opened. Its requests show up here live.": "{browser} 已打开。其请求会实时显示在这里。",
+  "Lumen runs where it cannot open a window (Docker or a headless host). Run this in {shell}:": "Lumen 运行在无法打开窗口的环境中（Docker 或无界面主机）。请在 {shell} 中运行：",
+  "Copy command": "复制命令",
+  "Uses Chrome; swap in msedge or brave if that is your browser.": "默认使用 Chrome；如果你用的是 Edge 或 Brave，请替换为 msedge 或 brave。",
+  "Refreshing every second. Click to stop.": "每秒刷新一次。点击停止。",
+  "Browser session": "浏览器会话",
+  "This session only": "仅本次会话",
+  "Hide images, fonts & CSS": "隐藏图片、字体和 CSS",
+  "Close session view": "关闭会话视图",
+  "Empty the list and show only new requests. Nothing is deleted.": "清空列表，只显示新请求。不会删除任何记录。"
 }

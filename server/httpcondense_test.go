@@ -91,6 +91,15 @@ func TestCondenseResponseBody(t *testing.T) {
 	if body != `{"a":1}` || cut {
 		t.Fatalf("json: %q cut=%v", body, cut)
 	}
+	// Pretty-printed JSON is compacted losslessly: fewer tokens, same data.
+	body, cut = condenseResponseBody("application/json; charset=utf-8", []byte("{\n  \"a\": [1, 2],\n  \"b\": \"x\"\n}"), nil)
+	if body != `{"a":[1,2],"b":"x"}` || cut {
+		t.Fatalf("json compact: %q cut=%v", body, cut)
+	}
+	// A body that lies about being JSON is returned unchanged, not dropped.
+	if body, _ = condenseResponseBody("application/json", []byte("not json"), nil); body != "not json" {
+		t.Fatalf("invalid json: %q", body)
+	}
 	long := strings.Repeat("x", httpTextBudget+500)
 	body, cut = condenseResponseBody("text/plain", []byte(long), nil)
 	if !cut || len(body) > httpTextBudget+64 {
