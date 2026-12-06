@@ -8,6 +8,45 @@ import (
 	"testing"
 )
 
+// A task whose goals declare no vulnclass still gets the default baseline
+// classes, so the gap report cannot read as clean on an untouched surface. An
+// operator-declared class list replaces the defaults entirely.
+func TestCoverageLedgerDefaultClasses(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
+	task, err := d.CreateTaskWithOptions("no declared classes", "g", TaskCreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
+	as := d.Assets()
+	l, err := as.CoverageLedger(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"access-control": true, "injection": true, "authentication": true, "ssrf": true, "xss": true, "misconfiguration": true}
+	if len(l.Unexamined) != len(want) {
+		t.Fatalf("unexamined: %+v, want the %d default classes", l.Unexamined, len(want))
+	}
+	for _, m := range l.Unexamined {
+		if !want[m] {
+			t.Fatalf("unexpected default class %q in %+v", m, l.Unexamined)
+		}
+	}
+	if _, err := d.Exploration(task.ExplorationID).AddGoal(map[string]any{"text": "g", "vulnclass": "rce"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = as.CoverageLedger(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Unexamined) != 1 || l.Unexamined[0] != "rce" {
+		t.Fatalf("declared classes must replace the defaults: %+v", l.Unexamined)
+	}
+}
+
 func TestBuildCoverageLedgerGaps(t *testing.T) {
 	e := func(surface, risk, outcome, evidence, reason string) CoverageEntry {
 		return CoverageEntry{Surface: surface, RiskArea: risk, Outcome: outcome, Evidence: evidence, Reason: reason}

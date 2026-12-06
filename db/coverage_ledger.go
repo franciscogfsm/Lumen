@@ -226,6 +226,13 @@ JOIN tasks t ON t.exploration_id=n.exploration_id
 WHERE t.id=$1 AND n.kind='goal' AND COALESCE(btrim(n.payload->>'vulnclass'),'')<>'' ORDER BY 1`, taskID); err != nil {
 		return nil, err
 	}
+	if len(classes) == 0 {
+		// No goal declares a vulnclass: the ledger still needs a baseline, or
+		// nothing is "unexamined" and the gap report reads as clean. These are
+		// the classes that keep a general web/application engagement honest;
+		// an operator-declared list always replaces them.
+		classes = []string{"access-control", "injection", "authentication", "ssrf", "xss", "misconfiguration"}
+	}
 	byClass := map[string]int{}
 	frows, err := s.db.Query(`SELECT lower(btrim(vulnclass)), COUNT(*) FROM findings WHERE task_id=$1 AND btrim(vulnclass)<>'' GROUP BY 1`, taskID)
 	if err != nil {

@@ -142,7 +142,7 @@ func TestSnapshotDoesNotReset(t *testing.T) {
 		}
 		resp.Body.Close()
 	}
-	want := HostNoise{Host: HostKey(srvURL(t, srv.URL)), RPM: 3, PeakRPM: 3, PeakInflight: 1}
+	want := HostNoise{Host: HostKey(srvURL(t, srv.URL)), RPM: 3, PeakRPM: 3, PeakInflight: 1, Politeness: 1}
 	for range 2 {
 		if s := g.Snapshot(); len(s) != 1 || s[0] != want {
 			t.Fatalf("snapshot = %+v, want [%+v]", s, want)

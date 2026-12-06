@@ -593,7 +593,31 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	out := map[string]any{"status": resp.StatusCode, "body": string(respBody)}
+	// The model gets a condensed view, not the raw body (see httpcondense.go):
+	// HTML collapses to its forms/comments/links/text, text formats keep their
+	// former ceiling, and the cut is recorded in body_bytes/body_truncated.
+	out := map[string]any{"status": resp.StatusCode}
+	var finalURL *url.URL
+	if resp.Request != nil {
+		finalURL = resp.Request.URL
+	}
+	if finalURL != nil {
+		out["url"] = finalURL.String()
+	}
+	if hops := redirectHops(resp); len(hops) > 0 {
+		out["redirects"] = hops
+	}
+	if hs := httpInterestingHeaders(resp.Header); len(hs) > 0 {
+		out["headers"] = hs
+	}
+	out["body_bytes"] = len(respBody)
+	body, cut := condenseResponseBody(resp.Header.Get("Content-Type"), respBody, finalURL)
+	if body != "" || cut {
+		out["body"] = body
+		if cut {
+			out["body_truncated"] = true
+		}
+	}
 	b, _ := json.Marshal(out)
 	return actool.Text(actool.Capture(tc, string(b))), nil
 }
@@ -619,6 +643,10 @@ func (s *Server) httpToolTransport(ctx context.Context, key string, spec httpExe
 	tr.DialContext = intercept.PinnedDialer(key, true)
 	// One request per call: no idle connection outlives the call.
 	tr.DisableKeepAlives = true
+	// Under TLS impersonation this direct dial shakes hands with a browser's
+	// ClientHello instead of Go's (see egress/tlsimp.go); the profile can turn
+	// it off per request without rebuilding the transport.
+	egress.ImpersonateTLS(tr)
 	return tr
 }
 

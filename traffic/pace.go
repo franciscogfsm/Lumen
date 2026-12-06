@@ -23,6 +23,13 @@ const paceWaitMax = 30 * time.Second
 // (egress.PaceUser), the client connection is marked; every request on it,
 // including those inside its tunnel, is then paced by the current noise
 // profile before it goes upstream. Unmarked connections are not paced here.
+//
+// Under an active noise profile every intercepted request is also shaped to
+// the persona of its host (browser-like User-Agent and client hints instead of
+// tool defaults, Accept and Accept-Language filled, a Referer from a recent
+// same-host page). This runs before the request-phase rewrite rules, so a rule
+// can still override anything, and before the recording, so the recorded
+// request is what the target received.
 func (s *sink) Requestheaders(f *mproxy.Flow) {
 	if f.Request == nil || f.ConnContext == nil || f.ConnContext.ClientConn == nil {
 		return
@@ -37,6 +44,9 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 	}
 	if _, marked := s.paced.Load(id); marked {
 		pace(f)
+	}
+	if egress.CurrentProfile().RPS > 0 {
+		egress.ScrubRequest(f.Request.Header, egress.HostKey(f.Request.URL), f.Request.Method, f.Request.URL.String())
 	}
 }
 

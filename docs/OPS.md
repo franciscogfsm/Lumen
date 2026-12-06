@@ -36,10 +36,13 @@ boundary and trusted proxies. No password or token value is ever logged there.
 | Skill directory | `LUMEN_SKILL_DIR` → `skill_dir` → `<binary dir>/skills` | `config.SkillDir` |
 | JWT / secret key directory | `LUMEN_JWT_KEY_DIR` → `<binary dir>` (never the browsable data dir) | `config.KeyDir` |
 | Secret encryption key | `LUMEN_SECRET_KEY` → `<key dir>/secret.key` → newly generated key file | `db.InitSecrets` |
-| Noise profile | `LUMEN_NOISE_PROFILE` (`off` default; `quiet`, `balanced`, `aggressive`), also settable in UI | `egress.ProfileFromEnv` |
+| Noise profile | `LUMEN_NOISE_PROFILE` (`off` default; `quiet`, `balanced`, `aggressive`), also settable in UI. A non-`off` profile paces requests per host with humanized spacing (bursty jitter, occasional pauses), backs off on 429/503 and then keeps that host's spacing wider until the pressure is gone, and stamps requests with a browser-like persona (User-Agent, Accept, Accept-Language, client hints, Referer from recently visited same-host pages, per-task cookies) instead of tool defaults | `egress.ProfileFromEnv` |
 | Untrusted-output boundary | on by default; `LUMEN_UNTRUSTED_BOUNDARY=0\|false\|off\|no` disables it | `agent/untrusted_boundary.go` |
 | Trusted proxies for login rate limit | `LUMEN_TRUSTED_PROXIES` (comma-separated IPs/CIDRs; empty trusts none) | `server.ParseTrustedProxies` |
-| Target user agent | `LUMEN_TARGET_USER_AGENT` (applied by non-`off` noise profiles) | `egress.ProfileByName` |
+| Target user agent | `LUMEN_TARGET_USER_AGENT` (non-`off` noise profiles replace every request's User-Agent with it, tool defaults and persona alike) | `egress.ProfileByName` |
+| TLS impersonation | `LUMEN_TLS_IMPERSONATE` (unset/`auto` follows the noise profile; `chrome`/`firefox`/`safari`/`ios` force a browser ClientHello; `off` disables) — applies to direct dials of http custom tools and the enrich probe | `egress/tlsimp.go` |
+| Worker cache-prefix split | on by default; `LUMEN_CACHE_PREFIX=0\|false\|off\|no` restores the legacy single-segment worker system prompt | `agent/worker.go` |
+| Context telemetry | `LUMEN_CONTEXT_TELEMETRY=1` writes per-call context composition rows (see `docs/context-telemetry.md`) | `llmrec/context_telemetry.go` |
 | Budgets | `LUMEN_TASK_BUDGET_TOKENS` / `_TURNS`, `LUMEN_INTENT_BUDGET_TOKENS` / `_TURNS` | `agent/budget.go` |
 | Live model judge test | `LUMEN_REVIEW_LIVE_CONFIG` (opt-in integration test only) | `server/intercept_live_test.go` |
 

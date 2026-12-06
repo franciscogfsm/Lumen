@@ -724,6 +724,17 @@ func (t *ToolSet) graphOverviewData() map[string]any {
 		out["task_credentials"] = creds
 		out["task_credentials_note"] = "test accounts for this task; use the matching entry for authenticated testing instead of registering a new account; entries with an empty password mean you must register that account first (strong unique password) and record it via save_task_credential; ALWAYS record accounts you register via save_task_credential"
 	}
+	// Attack-surface digest (computed, fixed size): the recorded assets already
+	// carry parameters, technologies, ports and auth markers, but none of that
+	// reaches a planning decision unless someone thinks to run list_assets.
+	// param_hotspots are the endpoints worth a parameter-level pass first;
+	// technologies/ports/seed auth assets are the quick orientation lines.
+	if t.as != nil && t.ts != nil && t.taskID > 0 {
+		if s, err := t.as.TaskSurfaceWithSources(t.taskID); err == nil && (s.ParamHotspots != nil || s.Technologies != nil || s.Ports != nil || s.AuthAssets > 0) {
+			out["surface"] = s
+			out["surface_note"] = "computed from recorded assets: param_hotspots = endpoints with recorded parameters — a parameter-level pass (unexpected values, types, mass assignment) on the top ones is usually the highest-yield next step; technologies/ports = what the target runs — match against known weak spots; auth_assets = assets with recorded auth markers"
+		}
+	}
 	return out
 }
 

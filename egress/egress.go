@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -33,27 +35,31 @@ import (
 // Profile is one noise level. The zero Profile is off. Later levers (scanner
 // flags, proxy throttle) are new fields here.
 type Profile struct {
-	Name       string
-	RPS        float64       // token refill per host, requests per second; 0 = off
-	Burst      int           // bucket size per host
-	MaxPerHost int           // requests in flight per host
-	MaxGlobal  int           // requests in flight across all hosts
-	Jitter     float64       // each send waits a uniform [0, min(Jitter/RPS, MaxJitter)]
-	CacheTTL   time.Duration // per-task cache of identical GETs; 0 = coalescing only
-	MaxRetries int           // retries after a 429/503 (bodiless GET/HEAD/OPTIONS only)
-	BaseDelay  time.Duration // backoff without Retry-After, doubled per retry
-	MaxDelay   time.Duration // cap of one backoff; a longer Retry-After is not retried
-	UserAgent  string        // LUMEN_TARGET_USER_AGENT, set on requests that have none; "" = unchanged
+	Name        string
+	RPS         float64       // token refill per host, requests per second; 0 = off
+	Burst       int           // bucket size per host
+	MaxPerHost  int           // requests in flight per host
+	MaxGlobal   int           // requests in flight across all hosts
+	Jitter      float64       // each send waits an exponential sample of [0, min(Jitter/RPS, MaxJitter)]
+	PauseChance float64       // chance a send also waits one human pause (2-12 base spacings)
+	CacheTTL    time.Duration // per-task cache of identical GETs; 0 = coalescing only
+	MaxRetries  int           // retries after a 429/503 (bodiless GET/HEAD/OPTIONS only)
+	BaseDelay   time.Duration // backoff without Retry-After, doubled per retry
+	MaxDelay    time.Duration // cap of one backoff; a longer Retry-After is not retried
+	UserAgent   string        // LUMEN_TARGET_USER_AGENT, set on every request when non-empty; "" = persona decides
 }
 
 // MaxJitter caps the jitter of one send.
 const MaxJitter = 250 * time.Millisecond
 
 // Profiles are the values of LUMEN_NOISE_PROFILE besides off (the default).
+// PauseChance scales with the profile's tempo: the pause spans 2-12 base
+// spacings (2/RPS to 12/RPS), so quiet reads a page for seconds while
+// aggressive merely breathes.
 var Profiles = map[string]Profile{
-	"quiet":      {Name: "quiet", RPS: 2, Burst: 4, MaxPerHost: 1, MaxGlobal: 8, Jitter: 0.5, CacheTTL: time.Minute, MaxRetries: 3, BaseDelay: 2 * time.Second, MaxDelay: time.Minute},
-	"balanced":   {Name: "balanced", RPS: 5, Burst: 10, MaxPerHost: 2, MaxGlobal: 16, Jitter: 0.2, CacheTTL: 30 * time.Second, MaxRetries: 3, BaseDelay: time.Second, MaxDelay: 30 * time.Second},
-	"aggressive": {Name: "aggressive", RPS: 20, Burst: 40, MaxPerHost: 4, MaxGlobal: 32, Jitter: 0.1, CacheTTL: 10 * time.Second, MaxRetries: 2, BaseDelay: 500 * time.Millisecond, MaxDelay: 10 * time.Second},
+	"quiet":      {Name: "quiet", RPS: 2, Burst: 4, MaxPerHost: 1, MaxGlobal: 8, Jitter: 0.5, PauseChance: 0.04, CacheTTL: time.Minute, MaxRetries: 3, BaseDelay: 2 * time.Second, MaxDelay: time.Minute},
+	"balanced":   {Name: "balanced", RPS: 5, Burst: 10, MaxPerHost: 2, MaxGlobal: 16, Jitter: 0.2, PauseChance: 0.02, CacheTTL: 30 * time.Second, MaxRetries: 3, BaseDelay: time.Second, MaxDelay: 30 * time.Second},
+	"aggressive": {Name: "aggressive", RPS: 20, Burst: 40, MaxPerHost: 4, MaxGlobal: 32, Jitter: 0.1, PauseChance: 0.008, CacheTTL: 10 * time.Second, MaxRetries: 2, BaseDelay: 500 * time.Millisecond, MaxDelay: 10 * time.Second},
 }
 
 // ProfileByName returns the profile name names (off, quiet, balanced or
@@ -142,13 +148,16 @@ func startReporter() {
 	})
 }
 
-// Governor holds the per-host state and the per-task response cache.
+// Governor holds the per-host state and the per-task response cache, plus the
+// persona state (recent pages per host for Referer, cookies per task+host).
 type Governor struct {
 	p       Profile
 	global  chan struct{}
 	mu      sync.Mutex
 	hosts   map[string]*hostState
 	flights map[string]*flight
+	pages   map[string][]pageRef
+	cookies map[string]*cookieJar
 }
 
 type hostState struct {
@@ -156,9 +165,22 @@ type hostState struct {
 	tokens    float64
 	last      time.Time
 	notBefore time.Time // end of a 429/503 backoff
+	// politeness: 1 at rest, grows on every 429/503, halves every
+	// politeDecay without one. It multiplies the spacing a host gets.
+	polite       float64
+	lastThrottle time.Time
 	// noise counter of the current minute, and the peak per minute so far
 	sent, dupes, inflight, peakInflight, peakRPM int
 }
+
+// Politeness bounds and decay: one 429/503 multiplies the spacing by
+// politeStep (capped at politeMax); after politeDecay without pressure it
+// halves back toward 1.
+const (
+	politeStep   = 1.75
+	politeMax    = 8
+	politeDecay  = 2 * time.Minute
+)
 
 type flight struct {
 	done chan struct{}
@@ -169,7 +191,7 @@ type flight struct {
 
 // New builds a Governor for p.
 func New(p Profile) *Governor {
-	return &Governor{p: p, global: make(chan struct{}, max(p.MaxGlobal, 1)), hosts: map[string]*hostState{}, flights: map[string]*flight{}}
+	return &Governor{p: p, global: make(chan struct{}, max(p.MaxGlobal, 1)), hosts: map[string]*hostState{}, flights: map[string]*flight{}, pages: map[string][]pageRef{}, cookies: map[string]*cookieJar{}}
 }
 
 func (g *Governor) off() bool { return g.p.RPS <= 0 }
@@ -190,14 +212,44 @@ func (g *Governor) jitterBound() time.Duration {
 	return min(time.Duration(g.p.Jitter/g.p.RPS*float64(time.Second)), MaxJitter)
 }
 
-func (g *Governor) jitter() time.Duration { return rand.N(g.jitterBound() + 1) }
+// spread is the extra wait of one send, in place of a uniform jitter: a
+// capped exponential sample (many short gaps, a long tail — real browsing
+// arrivals are bursty, not metronomic, and uniform intervals are the first
+// thing an interval-distribution check flags), plus, with PauseChance, one
+// human pause of 2-12 base spacings (reading a page, following a thought).
+func (g *Governor) spread() time.Duration {
+	d := g.expPart()
+	if g.p.PauseChance > 0 && rand.Float64() < g.p.PauseChance {
+		d += g.pausePart()
+	}
+	return d
+}
+
+// expPart is the jitter component of spread: an exponential sample capped at
+// the jitter bound.
+func (g *Governor) expPart() time.Duration {
+	b := g.jitterBound()
+	d := time.Duration(-math.Log(1-rand.Float64()) * 0.5 * float64(b))
+	return min(d, b)
+}
+
+// pausePart is one human pause: 2-12 base spacings of the host (2/RPS to
+// 12/RPS), so it scales with the profile's tempo.
+func (g *Governor) pausePart() time.Duration {
+	return time.Duration((2 + 10*rand.Float64()) / g.p.RPS * float64(time.Second))
+}
 
 func (g *Governor) host(key string) *hostState {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.hostLocked(key)
+}
+
+// hostLocked is host for callers already holding g.mu.
+func (g *Governor) hostLocked(key string) *hostState {
 	h := g.hosts[key]
 	if h == nil {
-		h = &hostState{slots: make(chan struct{}, max(g.p.MaxPerHost, 1)), tokens: float64(g.p.Burst), last: time.Now()}
+		h = &hostState{slots: make(chan struct{}, max(g.p.MaxPerHost, 1)), tokens: float64(g.p.Burst), last: time.Now(), polite: 1}
 		g.hosts[key] = h
 	}
 	return h
@@ -213,7 +265,7 @@ func (g *Governor) acquire(ctx context.Context, key string) (release func(), err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if err = sleep(ctx, g.reserve(h)+g.jitter()); err == nil {
+	if err = sleep(ctx, g.reserve(h)+g.spread()); err == nil {
 		select {
 		case g.global <- struct{}{}:
 		case <-ctx.Done():
@@ -235,14 +287,39 @@ func (g *Governor) acquire(ctx context.Context, key string) (release func(), err
 	}, nil
 }
 
-// reserve takes a token from h and returns how long to wait for it.
+// reserve takes a token from h and returns how long to wait for it. When the
+// host is being impolite (it answered 429/503 recently), the wait also enforces
+// a minimum spacing of polite/RPS since the previous send, so a lone client
+// slows down too, not just concurrent ones; the politeness halves toward 1
+// after politeDecay without pressure.
 func (g *Governor) reserve(h *hostState) time.Duration {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := time.Now()
-	h.tokens = min(float64(g.p.Burst), h.tokens+now.Sub(h.last).Seconds()*g.p.RPS) - 1
+	since := now.Sub(h.last)
+	h.tokens = min(float64(g.p.Burst), h.tokens+since.Seconds()*g.p.RPS) - 1
 	h.last = now
-	return max(time.Duration(-h.tokens/g.p.RPS*float64(time.Second)), h.notBefore.Sub(now), 0)
+	if h.polite > 1 && now.Sub(h.lastThrottle) >= politeDecay {
+		h.polite = max(1, h.polite/2)
+		h.lastThrottle = now
+	}
+	wait := max(time.Duration(-h.tokens/g.p.RPS*float64(time.Second)), h.notBefore.Sub(now), 0)
+	if h.polite > 1 && g.p.RPS > 0 {
+		gap := time.Duration(float64(time.Second) * h.polite / g.p.RPS)
+		if extra := gap - since; extra > 0 {
+			wait += extra
+		}
+	}
+	return wait
+}
+
+// throttle records that host pushed back with a 429/503: its spacing grows.
+func (g *Governor) throttle(host string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := g.hostLocked(host)
+	h.polite = min(h.polite*politeStep, politeMax)
+	h.lastThrottle = time.Now()
 }
 
 // backoff is the wait after a 429/503: Retry-After (seconds or HTTP date), else
@@ -293,8 +370,8 @@ func (g *Governor) report() []string {
 			continue
 		}
 		h.peakRPM = max(h.peakRPM, h.sent)
-		out = append(out, fmt.Sprintf("[egress] noise profile=%s host=%s rpm=%d peak_rpm=%d peak_inflight=%d duplicates_avoided=%d",
-			g.p.Name, key, h.sent, h.peakRPM, h.peakInflight, h.dupes))
+		out = append(out, fmt.Sprintf("[egress] noise profile=%s host=%s rpm=%d peak_rpm=%d peak_inflight=%d duplicates_avoided=%d politeness=%.2f",
+			g.p.Name, key, h.sent, h.peakRPM, h.peakInflight, h.dupes, h.polite))
 		h.sent, h.dupes, h.peakInflight = 0, 0, h.inflight
 	}
 	sort.Strings(out)
@@ -302,15 +379,16 @@ func (g *Governor) report() []string {
 }
 
 // HostNoise is the noise counter of one host: the current minute (RPM,
-// DuplicatesAvoided, PeakInflight), the peak per minute so far, and the
-// requests in flight now.
+// DuplicatesAvoided, PeakInflight), the peak per minute so far, the requests
+// in flight now, and the host's politeness (1 at rest, higher under pressure).
 type HostNoise struct {
-	Host              string `json:"host"`
-	RPM               int    `json:"rpm"`
-	PeakRPM           int    `json:"peak_rpm"`
-	PeakInflight      int    `json:"peak_inflight"`
-	Inflight          int    `json:"inflight"`
-	DuplicatesAvoided int    `json:"duplicates_avoided"`
+	Host              string  `json:"host"`
+	RPM               int     `json:"rpm"`
+	PeakRPM           int     `json:"peak_rpm"`
+	PeakInflight      int     `json:"peak_inflight"`
+	Inflight          int     `json:"inflight"`
+	DuplicatesAvoided int     `json:"duplicates_avoided"`
+	Politeness        float64 `json:"politeness"`
 }
 
 // Snapshot returns the counter of every host that has sent or deduplicated a
@@ -324,7 +402,7 @@ func (g *Governor) Snapshot() []HostNoise {
 			continue
 		}
 		out = append(out, HostNoise{Host: key, RPM: h.sent, PeakRPM: max(h.peakRPM, h.sent),
-			PeakInflight: h.peakInflight, Inflight: h.inflight, DuplicatesAvoided: h.dupes})
+			PeakInflight: h.peakInflight, Inflight: h.inflight, DuplicatesAvoided: h.dupes, Politeness: h.polite})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
 	return out
@@ -456,17 +534,22 @@ func (d dynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 const maxSharedBody = 2 << 20 // a larger response is neither coalesced nor cached
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if ua := t.g.p.UserAgent; ua != "" && req.Header.Get("User-Agent") == "" {
-		req = req.Clone(req.Context())
-		req.Header.Set("User-Agent", ua)
-	}
+	req = t.shape(req)
 	task := taskKey(req.Context())
 	if task == "" || req.Method != http.MethodGet || (req.Body != nil && req.Body != http.NoBody) {
 		return t.send(req)
 	}
 	// The key holds the headers: a request with other credentials is its own.
+	// The Referer is excluded: it changes as the persona browses, while a GET's
+	// response does not depend on it, and churn here would defeat the dedup.
 	var hdr bytes.Buffer
-	_ = req.Header.Write(&hdr)
+	if req.Header.Get("Referer") != "" {
+		kh := req.Header.Clone()
+		kh.Del("Referer")
+		_ = kh.Write(&hdr)
+	} else {
+		_ = req.Header.Write(&hdr)
+	}
 	var own *http.Response // the leader's response when too large to share
 	key := t.namespace + "\x00" + task + "\x00GET " + req.URL.String() + "\x00" + hdr.String()
 	v, err := t.g.share(req.Context(), HostKey(req.URL), key, func() (any, time.Duration, error) {
@@ -508,6 +591,80 @@ type stored struct {
 	body []byte
 }
 
+// shape applies the profile's request identity to req, cloning it only when a
+// header changes (RoundTrip must not modify the caller's request). The
+// operator's User-Agent (LUMEN_TARGET_USER_AGENT) replaces whatever the client
+// stamped, including a tool default. Otherwise the task's persona replaces a
+// tool-default or absent User-Agent and fills the browser headers a real
+// client would send, a recent same-host page becomes the Referer, and the
+// task's cookies for the host are added. Headers the caller set deliberately
+// are kept.
+func (t *transport) shape(req *http.Request) *http.Request {
+	host := HostKey(req.URL)
+	task := taskKey(req.Context())
+	var add http.Header
+	set := func(k, v string) {
+		if add == nil {
+			add = make(http.Header)
+		}
+		if v == "" {
+			add.Del(k)
+		} else {
+			add.Set(k, v)
+		}
+	}
+	if ua := t.g.p.UserAgent; ua != "" {
+		if req.Header.Get("User-Agent") != ua {
+			set("User-Agent", ua)
+		}
+	} else {
+		p := personaFor(personaKeyForTask(task, host))
+		if ua := req.Header.Get("User-Agent"); ua == "" || isToolUserAgent(ua) {
+			set("User-Agent", p.UserAgent)
+			p.setClientHints(set)
+		}
+		if req.Method == http.MethodGet && req.Header.Get("Accept") == "" {
+			set("Accept", p.Accept)
+		}
+		if req.Header.Get("Accept-Language") == "" {
+			set("Accept-Language", p.AcceptLanguage)
+		}
+	}
+	if req.Header.Get("Referer") == "" {
+		if ref := t.g.referer(host, req.URL.String()); ref != "" {
+			set("Referer", ref)
+		}
+	}
+	if req.Header.Get("Cookie") == "" {
+		if c := t.g.cookieHeader(task, host); c != "" {
+			set("Cookie", c)
+		}
+	}
+	if add == nil {
+		return req
+	}
+	r2 := req.Clone(req.Context())
+	maps.Copy(r2.Header, add)
+	return r2
+}
+
+// absorb records what one completed send teaches the persona state: an HTML
+// page becomes Referer material, Set-Cookie values join the task's jar, and a
+// 429/503 makes the host's spacing grow. Header reads only; the body is untouched.
+func (t *transport) absorb(req *http.Request, resp *http.Response) {
+	host := HostKey(req.URL)
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "text/html") && resp.StatusCode < 400 {
+		t.g.notePage(host, req.URL.String())
+	}
+	if cookies := resp.Cookies(); len(cookies) > 0 {
+		t.g.storeCookies(taskKey(req.Context()), host, cookies)
+	}
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		t.g.throttle(host)
+	}
+}
+
 // send makes one request within the host's limits. A 429/503 pauses the host
 // and, for a bodiless GET/HEAD/OPTIONS, is retried up to MaxRetries times; a
 // request that may change state is never retried. The slots are held until
@@ -525,6 +682,7 @@ func (t *transport) send(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		resp.Body = &releaseBody{resp.Body, release}
+		t.absorb(req, resp)
 		if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable {
 			return resp, nil
 		}

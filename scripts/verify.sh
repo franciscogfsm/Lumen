@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify Lumen locally, reproducing the checks from .github/workflows/ci.yml.
+# Verify Lumen locally: the checks this repository expects before a commit.
 #
 # Usage:
 #   scripts/verify.sh [--full] [--go-only] [--web-only] [--keep-going]

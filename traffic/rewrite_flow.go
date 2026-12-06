@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/traffic/rewrite"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
@@ -499,10 +500,22 @@ func (s *sink) Request(f *mproxy.Flow) {
 // Response records the exchange and runs the response phase: the exchange
 // keeps the client's request and the target's response, the client gets the
 // rewritten response. Without a slot and without response rules/hooks this is
-// the plain record.
+// the plain record. Under an active noise profile the exchange also feeds the
+// egress persona state: an HTML page becomes Referer material for later
+// requests to the same host, and a 429/503 widens that host's spacing.
 func (s *sink) Response(f *mproxy.Flow) {
 	if f.Request == nil || f.Response == nil {
 		return
+	}
+	if f.Request.URL != nil && egress.CurrentProfile().RPS > 0 {
+		host := egress.HostKey(f.Request.URL)
+		if f.Response.StatusCode >= 200 && f.Response.StatusCode < 400 &&
+			strings.Contains(strings.ToLower(f.Response.Header.Get("Content-Type")), "text/html") {
+			egress.TrackPage(host, f.Request.URL.String())
+		}
+		if f.Response.StatusCode == http.StatusTooManyRequests || f.Response.StatusCode == http.StatusServiceUnavailable {
+			egress.NoteThrottle(host)
+		}
 	}
 	if _, bypassed := s.bypass.LoadAndDelete(keyOf(f)); bypassed {
 		s.t.record(f)

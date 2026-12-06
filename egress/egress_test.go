@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -104,7 +105,10 @@ func TestProfilesRespectRateBurstConcurrency(t *testing.T) {
 			start := time.Now()
 			parallel(n, func(int) { do(t, g, context.Background(), "GET", s.URL) })
 			d := time.Since(start)
-			if rate := float64(tc.extra) / d.Seconds(); rate > p.RPS*1.1 || d > 5*time.Second {
+			// The rate cap is the real assertion; the duration guard only catches
+			// a stuck governor. A profile's human pauses (2-12 spacings, see
+			// spread) can add seconds on top of the pacing, so the guard is wide.
+			if rate := float64(tc.extra) / d.Seconds(); rate > p.RPS*1.1 || d > 15*time.Second {
 				t.Errorf("%d requests in %s: %.1f req/s after the burst, want <= %.0f", n, d, rate, p.RPS)
 			}
 			if s.hits.Load() != int64(n) || s.peak.Load() > int64(p.MaxPerHost) {
@@ -226,22 +230,56 @@ func TestLargeResponseNotSharedReleasesSlots(t *testing.T) {
 	}
 }
 
-func TestJitterBounded(t *testing.T) {
+// TestSpreadBounded pins the spread of one send: an exponential sample capped
+// at the jitter bound, plus (with PauseChance) one human pause. The bound and
+// the heavy-low skew are what keeps arrivals off the metronome pattern a
+// uniform jitter produces.
+func TestSpreadBounded(t *testing.T) {
 	for name, want := range map[string]time.Duration{"quiet": 250 * time.Millisecond, "balanced": 40 * time.Millisecond, "aggressive": 5 * time.Millisecond} {
-		g := New(Profiles[name])
+		p := Profiles[name]
+		p.PauseChance = 0 // isolate the exponential component (pauses: TestSpreadPause)
+		g := New(p)
 		if b := g.jitterBound(); b != want {
 			t.Fatalf("%s: bound %s, want %s", name, b, want)
 		}
 		var nonzero bool
+		var big int
 		for range 1000 {
-			d := g.jitter()
+			d := g.spread()
 			if d < 0 || d > want {
-				t.Fatalf("%s: jitter %s outside [0, %s]", name, d, want)
+				t.Fatalf("%s: spread %s outside [0, %s]", name, d, want)
 			}
 			nonzero = nonzero || d > 0
+			if d > want/2 {
+				big++
+			}
 		}
 		if !nonzero {
-			t.Fatalf("%s: jitter always 0", name)
+			t.Fatalf("%s: spread always 0", name)
+		}
+		// An exponential capped at b is skewed low: under half of the samples
+		// may land in the upper half of the range.
+		if big > 500 {
+			t.Fatalf("%s: %d/1000 samples above the midpoint, not exponentially skewed", name, big)
+		}
+	}
+}
+
+// TestSpreadPause pins the pause: with PauseChance 1 every send waits at least
+// 2 base spacings of a human pause, and no pause without the chance.
+func TestSpreadPause(t *testing.T) {
+	p := Profile{Name: "test", RPS: 10, PauseChance: 1}
+	g := New(p)
+	for range 20 {
+		if d := g.spread(); d < 200*time.Millisecond || d > 1200*time.Millisecond+MaxJitter {
+			t.Fatalf("PauseChance 1: spread %s outside the 2-12 spacing pause window", d)
+		}
+	}
+	p.PauseChance = 0
+	g = New(p)
+	for range 100 {
+		if d := g.spread(); d > MaxJitter {
+			t.Fatalf("PauseChance 0: spread %s exceeds the jitter bound", d)
 		}
 	}
 }
@@ -249,15 +287,30 @@ func TestJitterBounded(t *testing.T) {
 func TestUserAgentAndEnv(t *testing.T) {
 	var got atomic.Value
 	s := newServer(t, 0, func(_ int64, _ http.ResponseWriter, r *http.Request) { got.Store(r.UserAgent()) })
+	// Under an active profile an absent User-Agent gets the task's persona, not
+	// the Go default (which is the loudest tool tell there is).
 	p := open
 	do(t, New(p), context.Background(), "GET", s.URL)
-	if ua := got.Load().(string); !strings.HasPrefix(ua, "Go-http-client/") {
-		t.Fatalf("unset: User-Agent = %q, want the Go default", ua)
+	if ua := got.Load().(string); !slices.Contains(personaNames(), ua) {
+		t.Fatalf("unset: User-Agent = %q, want a persona UA", ua)
 	}
+	// The operator's target user agent replaces whatever the client stamped.
 	p.UserAgent = "engagement-ua"
 	do(t, New(p), context.Background(), "GET", s.URL)
 	if ua := got.Load().(string); ua != "engagement-ua" {
 		t.Fatalf("set: User-Agent = %q", ua)
+	}
+	// A deliberate client identity is kept when no target user agent is set.
+	p.UserAgent = ""
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", s.URL, nil)
+	req.Header.Set("User-Agent", "my-scanner/2")
+	resp, err := (&http.Client{Transport: New(p).Transport("test", nil)}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if ua := got.Load().(string); ua != "my-scanner/2" {
+		t.Fatalf("deliberate: User-Agent = %q, want my-scanner/2", ua)
 	}
 	if p := ProfileFromEnv(); p.RPS != 0 || p.Name != "off" {
 		t.Fatalf("default profile: %+v, want off", p)

@@ -108,6 +108,9 @@ func buildClient(proxy func() string) *http.Client {
 		TLSHandshakeTimeout: httpTimeout,
 		DialContext:         intercept.PinnedDialer("enrich", true),
 	}
+	// Under TLS impersonation this direct dial shakes hands with a browser's
+	// ClientHello instead of Go's (see egress/tlsimp.go).
+	egress.ImpersonateTLS(tr)
 	if proxy != nil {
 		tr.Proxy = func(req *http.Request) (*url.URL, error) {
 			if intercept.GateOn(req.Context()) {

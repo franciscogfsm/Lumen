@@ -261,3 +261,117 @@ FROM assets a JOIN context_assets ctx ON ctx.id=a.id`, taskID)
 	sort.Strings(out)
 	return out, nil
 }
+
+// SurfaceHotspot is one parameter-rich asset of the surface digest: the label
+// that names it in list_assets, how many parameters were recorded for it, and
+// their names (deduplicated, capped by the caller).
+type SurfaceHotspot struct {
+	ID         int64    `json:"id"`
+	Label      string   `json:"label"`
+	Params     int      `json:"params"`
+	ParamNames []string `json:"param_names,omitempty"`
+}
+
+// SurfaceCount is one aggregated surface fact: a technology name or a port,
+// with the number of assets carrying it.
+type SurfaceCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// AssetSurface is the compact attack-surface digest rendered into
+// graph_overview. It is computed, not recorded: the assets already carry this
+// data (params, technologies, open_ports, auth), and this digest is what makes
+// it a planning signal instead of a DSL query the planner never thinks to run.
+type AssetSurface struct {
+	ParamHotspots []SurfaceHotspot `json:"param_hotspots,omitempty"`
+	AuthAssets    int              `json:"auth_assets,omitempty"`
+	Technologies  []SurfaceCount   `json:"technologies,omitempty"`
+	Ports         []SurfaceCount   `json:"ports,omitempty"`
+}
+
+// TaskSurfaceWithSources aggregates the interesting surface facts over the
+// task's (and its direct sources') scope and fact-anchored assets — the same
+// denominator the coverage view uses. Each query is bounded, so the digest has
+// a fixed size no matter how large the asset store grows.
+func (s *AssetStore) TaskSurfaceWithSources(taskID int64) (*AssetSurface, error) {
+	out := &AssetSurface{}
+	rows, err := s.db.Query(`WITH `+contextCoverageCTE+`
+SELECT a.id, COALESCE(a.url, a.domain, a.ip, a.app_name, a.service_name, '') AS label,
+       COALESCE(array_length(a.params,1),0) AS nparams,
+       COALESCE((SELECT string_agg(DISTINCT p->>'name', ',') FROM unnest(a.params) AS p
+                 WHERE jsonb_typeof(p)='object' AND COALESCE(btrim(p->>'name',''))<>''), '')
+FROM target JOIN assets a ON a.id=target.id
+WHERE COALESCE(array_length(a.params,1),0) > 0
+ORDER BY nparams DESC, a.id DESC LIMIT 6`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var h SurfaceHotspot
+		var names string
+		if err := rows.Scan(&h.ID, &h.Label, &h.Params, &names); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		for _, n := range strings.Split(names, ",") {
+			if n = strings.TrimSpace(n); n != "" && len(h.ParamNames) < 6 {
+				h.ParamNames = append(h.ParamNames, n)
+			}
+		}
+		out.ParamHotspots = append(out.ParamHotspots, h)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	if err := s.db.QueryRow(`WITH `+contextCoverageCTE+`
+SELECT count(*) FROM target JOIN assets a ON a.id=target.id
+WHERE COALESCE(array_length(a.auth,1),0) > 0`, taskID).Scan(&out.AuthAssets); err != nil {
+		return nil, err
+	}
+
+	rows, err = s.db.Query(`WITH `+contextCoverageCTE+`
+SELECT btrim(t.tech), count(*) FROM target JOIN assets a ON a.id=target.id,
+       unnest(a.technologies) AS t(tech)
+WHERE btrim(t.tech) <> ''
+GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 12`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var c SurfaceCount
+		if err := rows.Scan(&c.Name, &c.Count); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Technologies = append(out.Technologies, c)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	rows, err = s.db.Query(`WITH `+contextCoverageCTE+`
+SELECT (p->>'port')::int, count(DISTINCT a.id)
+FROM target JOIN assets a ON a.id=target.id, unnest(a.open_ports) AS p
+WHERE jsonb_typeof(p)='object' AND (p->>'port') IS NOT NULL
+GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var port int
+		var c SurfaceCount
+		if err := rows.Scan(&port, &c.Count); err != nil {
+			return nil, err
+		}
+		c.Name = strconv.Itoa(port)
+		out.Ports = append(out.Ports, c)
+	}
+	return out, rows.Err()
+}

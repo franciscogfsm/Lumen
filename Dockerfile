@@ -11,7 +11,7 @@
 # one source.
 
 # ---------------------------------------------------------------- frontend ---
-# Pinned to the Node 22 line the CI/release workflows use. On the build platform
+# Pinned to the Node 22 line the web app requires. On the build platform
 # only; the frontend static export is architecture-independent.
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -141,9 +141,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
     && rm -rf /var/lib/apt/lists/*
 # Node 22 from the official nodejs.org tarball: bookworm's apt nodejs is 18,
-# Playwright requires >=20, and 20 is end-of-life. 22 matches the CI and release
-# workflows. Verified against a digest pinned here rather than against the fetched
-# SHASUMS256.txt, for the reason given at the tools stage.
+# Playwright requires >=20, and 20 is end-of-life. Verified against a digest
+# pinned here rather than the fetched SHASUMS256.txt, for the reason given at
+# the tools stage.
 ARG NODE_VERSION=22.23.4
 ARG NODE_SHA256_AMD64=1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce
 ARG NODE_SHA256_ARM64=6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b

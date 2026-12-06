@@ -79,6 +79,18 @@ Everything below was built on top of ARTEX [`2411943`](https://github.com/BaaRai
 - The dashboard shows **metered token usage and real billed spend**.
 - Reviewing evidence, comparing checkpoints and exporting a handoff use **no model calls**.
 - Background panels refresh less often.
+- Tool output is condensed before it reaches the model: the `http` tool returns a response's forms, comments, links and visible text instead of its raw markup, scanner output is parsed server-side by `ingest_scan_output`, and repeated `WebFetch` calls within a minute are served from a per-task cache. Fewer tokens per turn, none of the signal lost.
+
+### Target traffic that does not look like a tool
+
+A **target noise profile** (`quiet`, `balanced` or `aggressive`; off by default, settable in System → Target noise) makes the requests a target sees look like one person browsing instead of a scanner fleet:
+
+- **Humanized pacing**: request spacing is bursty and long-tailed instead of metronomic, with occasional human pauses, so interval analysis finds no pattern. A host that answers 429/503 gets progressively wider spacing on its own until the pressure is gone.
+- **Browser persona**: one coherent identity per task — a real User-Agent with matching client hints, `Accept`, `Accept-Language` — replaces tool defaults like `norma/0.4`, `Go-http-client`, `curl` or `python-requests`. Deep links carry a `Referer` from recently visited pages of the same host, and the host's cookies are echoed per task. With capture on, the proxy scrubs Bash traffic (curl, wget, python) and WebFetch the same way.
+- **TLS impersonation** (`LUMEN_TLS_IMPERSONATE`, default follows the profile): direct dials shake hands with a real Chrome, Firefox, Safari or iOS ClientHello instead of Go's JA3/JA4 fingerprint. Certificate verification stays on; `LUMEN_TARGET_USER_AGENT` pins one exact identity when an engagement needs it.
+- **Low-and-slow agent guidance**: with a profile active, the agent prompts carry the per-host rate flags for the common scanners and the browsing discipline: robots.txt first, follow links you have seen instead of guessing paths, never repeat a fetched request, enumerate in one rate-limited pass.
+
+No profile makes traffic invisible — the honest limits (Go's HTTP/2 frame settings and header order, the recording proxy's own TLS hop) are documented in [egress/tlsimp.go](egress/tlsimp.go). With the profile off, traffic is a strict passthrough, unchanged.
 
 ### Other changes
 - Rebranded throughout, with new Turkish and Chinese strings.
@@ -168,7 +180,7 @@ What that means in practice:
 
 ## Development
 
-Versions are pinned in [`go.mod`](go.mod) and the [CI workflow](.github/workflows/ci.yml). The web app uses Node.js 22.
+Versions are pinned in [`go.mod`](go.mod). The web app uses Node.js 22.
 
 ```sh
 cd web
