@@ -585,6 +585,11 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	var base http.RoundTripper = http.DefaultTransport
 	if tr := s.httpToolTransport(ctx, key, spec); tr != nil {
 		base = tr
+	} else if egress.Impersonating() {
+		// An ungated direct call still shakes hands with a browser ClientHello.
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.DisableKeepAlives = true // a per-call transport: no idle connection outlives it
+		base = egress.ImpersonateTLS(tr)
 	}
 	client.Transport = egress.Current().Transport(key, base)
 	resp, err := client.Do(req)

@@ -163,6 +163,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 		if hostTools != nil {
 			ht, deferredBinds := hostTools()
 			ht = gateAuthzDiffVisibility(pg, agent.RunInfoFrom(ctx).TaskID, ht)
+			ht = gateHTTPToolVisibility(agent.RunInfoFrom(ctx).TaskID, ht)
 			extra = append(extra, ht...)
 			for name, boundAgents := range deferredBinds {
 				if !contains(boundAgents, a.Key) {
@@ -241,7 +242,9 @@ func seedPrompts(pg *db.DB) {
 // tool-assembly time each built-in tool is filtered by its agent binding / enabled
 // flag and, if kept, wrapped so the model sees the DB-overridden description/schema
 // and default params get injected. MCP/skill/host tools have no row and pass through.
-func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
+// curlSteer, if set, soft-blocks a Bash HTTP fetch of an in-scope target host and
+// points it at the governed http tool.
+func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, curlSteer func(context.Context, json.RawMessage) (string, bool)) {
 	agent.SetFindingTrafficBindingEnabled(func() bool { return pg.GetBool(settingAgentTrafficBinding, false) })
 	// Seed the built-in domain tools (first-insert only; DO NOTHING preserves edits).
 	// No startup prune: rows we didn't seed are left alone so future user-defined
@@ -352,8 +355,34 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				}
 			}
 		}
+		// Soft-block a Bash HTTP fetch of an in-scope target host, steering it to the
+		// governed http tool. Wrap last so it sits over the fully decorated Bash.
+		if curlSteer != nil {
+			for i, t := range out {
+				if t.Name() == "Bash" {
+					out[i] = &steeredBash{CoreTool: t, steer: curlSteer}
+					break
+				}
+			}
+		}
 		return out
 	})
+}
+
+// gateHTTPToolVisibility keeps the built-in http tool only on task runs (a target
+// to probe). A non-task run (taskID 0: chat) never sees it, so it costs no prompt
+// tokens there. A user-defined http tool is left untouched.
+func gateHTTPToolVisibility(taskID int64, ts []actool.CoreTool) []actool.CoreTool {
+	if taskID > 0 {
+		return ts
+	}
+	out := ts[:0:0]
+	for _, t := range ts {
+		if _, builtin := t.(*builtinHTTP); !builtin {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func contains(ss []string, v string) bool {

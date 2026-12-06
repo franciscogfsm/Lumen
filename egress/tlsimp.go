@@ -196,3 +196,10 @@ func rootPoolOf(base *tls.Config) *x509.CertPool {
 func insecureOf(base *tls.Config) bool {
 	return base != nil && base.InsecureSkipVerify
 }
+
+// Impersonating reports whether the next TLS handshake would use a browser
+// ClientHello (LUMEN_TLS_IMPERSONATE, or auto under an active noise profile).
+func Impersonating() bool {
+	_, ok := tlsImpersonate()
+	return ok
+}

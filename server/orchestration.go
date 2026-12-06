@@ -48,9 +48,23 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 	custom, err := s.customTools()
 	if err != nil {
 		log.Printf("[custom-tool] load failed: %v", err)
-		return tools, nil
+		// Keep the built-in http tool: the curl steer still points at it.
+		return append(tools, s.builtinHTTPTool()), nil
 	}
 	tools = append(tools, custom...)
+	// Built-in governed http tool, unless the operator defined their own http tool
+	// (which then wins, with its own binding). Visibility is gated to task runs in
+	// gateHTTPToolVisibility.
+	hasHTTP := false
+	for _, t := range custom {
+		if t.Name() == "http" {
+			hasHTTP = true
+			break
+		}
+	}
+	if !hasHTTP {
+		tools = append(tools, s.builtinHTTPTool())
+	}
 	// deferred custom tools → name -> its bound agent keys. ToolAugment turns a
 	// name into a deferred entry only for agents it's actually bound to (so we don't
 	// advertise a tool the per-agent binding will drop from the callable set).
