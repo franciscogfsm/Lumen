@@ -499,6 +499,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// Asset auto-completion engine (§5): HTTP probes routed through the recording
 	// proxy (via m.ProxyAddr, which honors the traffic-capture toggle).
 	m.trafficOn = pg.GetBool(settingTrafficCapture, false)
+	if m.traffic != nil {
+		m.traffic.SetRecording(m.trafficOn) // proxy keeps governing; only storage follows the toggle
+	}
 	// LLM recording switch (off by default). The recorder reads this flag on every call.
 	m.llmRecOn = pg.GetBool(settingLLMRecord, false)
 	// Load persisted web-search config (default: off, ddgs).
@@ -557,6 +560,9 @@ func (m *Manager) SetTrafficEnabled(on bool) error {
 	m.mu.Lock()
 	m.trafficOn = on
 	m.mu.Unlock()
+	if m.traffic != nil {
+		m.traffic.SetRecording(on)
+	}
 	// Inject (on) or strip (off) the recording proxy + CA on the browser MCP so
 	// Playwright routes through the MITM. Must run after the flag flip above, since
 	// ProxyAddr/ProxyCACert honor it. putSettings rebuilds agents next (applyLLM),
@@ -881,6 +887,24 @@ func (m *Manager) proxySnapshot() (addr, caCert string) {
 		return m.traffic.ProxyAddr(), m.traffic.CACertPath()
 	}
 	return m.globalProxy, ""
+}
+
+// egressProxy is the proxy agents route target traffic through so every path —
+// curl, WebFetch, the http tool — presents one coherent browser identity. The
+// always-running recording proxy applies the persona + browser TLS under an
+// active noise profile (or forced impersonation), so we route through it whenever
+// governance is on, independent of the capture toggle; it stores exchanges only
+// when capture is on (Traffic.SetRecording). With governance off it falls back to
+// the global egress proxy, else direct. The CA is returned with the recording
+// proxy so the client verifies its MITM-re-signed certs.
+func (m *Manager) egressProxy() (addr, caCert string) {
+	m.mu.RLock()
+	on, gp := m.trafficOn, m.globalProxy
+	m.mu.RUnlock()
+	if m.traffic != nil && (on || egress.CurrentProfile().RPS > 0 || egress.Impersonating()) {
+		return m.traffic.ProxyAddr(), m.traffic.CACertPath()
+	}
+	return gp, ""
 }
 
 // toolUsesProxy reports whether a custom tool's own configuration sends its

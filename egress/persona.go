@@ -32,6 +32,9 @@ type Persona struct {
 	SecChUAPlatform string
 	Accept          string
 	AcceptLanguage  string
+	// Family is the browser family ("chrome", "firefox", "safari"), used to pick a
+	// matching TLS ClientHello (tlsimp.go) so the JA3/JA4 agrees with the headers.
+	Family string
 }
 
 var personas = []Persona{
@@ -42,6 +45,7 @@ var personas = []Persona{
 		SecChUAPlatform: `"Windows"`,
 		Accept:          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
 		AcceptLanguage:  "en-US,en;q=0.9",
+		Family:          "chrome",
 	},
 	{
 		UserAgent:       "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
@@ -50,17 +54,27 @@ var personas = []Persona{
 		SecChUAPlatform: `"Linux"`,
 		Accept:          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
 		AcceptLanguage:  "en-US,en;q=0.9",
+		Family:          "chrome",
 	},
 	{
 		UserAgent:      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
 		Accept:         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		AcceptLanguage: "en-US,en;q=0.5",
+		Family:         "firefox",
 	},
 	{
 		UserAgent:      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15",
 		Accept:         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		AcceptLanguage: "en-US,en;q=0.9",
+		Family:         "safari",
 	},
+}
+
+// personaFamilyFor is the browser family of the persona chosen for a request's
+// (task, host) — the same selection the header layer uses — so the TLS hello can
+// match the HTTP identity.
+func personaFamilyFor(task, host string) string {
+	return personaFor(personaKeyForTask(task, host)).Family
 }
 
 // toolUserAgent matches the User-Agent values that announce an automated tool:
@@ -119,12 +133,20 @@ func applyPersona(h http.Header, p Persona, method string) {
 			h.Set(k, v)
 		}
 	}
+	personified := false
 	if ua := h.Get("User-Agent"); ua == "" || isToolUserAgent(ua) {
 		h.Set("User-Agent", p.UserAgent)
 		p.setClientHints(set)
+		personified = true
 	}
-	if method == http.MethodGet && h.Get("Accept") == "" {
-		h.Set("Accept", p.Accept)
+	// Accept must match the identity we present: fill it when missing, and when we
+	// took over a tool UA also replace the tool-generic */* (curl/wget/requests all
+	// send it) — a */* beside a Chrome UA is a fingerprint tell. A deliberate Accept
+	// the caller set (e.g. application/json) is left as their intent.
+	if method == http.MethodGet {
+		if a := h.Get("Accept"); a == "" || (personified && a == "*/*") {
+			h.Set("Accept", p.Accept)
+		}
 	}
 	if h.Get("Accept-Language") == "" {
 		h.Set("Accept-Language", p.AcceptLanguage)

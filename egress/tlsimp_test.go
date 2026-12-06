@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -109,5 +110,41 @@ func TestImpersonateTLSVerifies(t *testing.T) {
 	ImpersonateTLS(tr)
 	if _, err := (&http.Client{Transport: tr}).Get(srv.URL); err == nil {
 		t.Fatal("impersonated dial verified a certificate against an empty pool")
+	}
+}
+
+// TestHelloMatchesPersona: in auto mode the TLS ClientHello family agrees with
+// the persona the header layer picks for the same host, and across hosts it is
+// not always the same family (the coherence this guards).
+func TestHelloMatchesPersona(t *testing.T) {
+	prev := CurrentProfile()
+	t.Cleanup(func() { SetProfile(prev) })
+	SetProfile(Profile{Name: "test", RPS: 10, Burst: 2, MaxPerHost: 1, MaxGlobal: 2})
+
+	ctx := context.Background()
+	seen := map[string]bool{}
+	for _, host := range []string{"a.example", "b.example", "c.example", "d.example", "e.example", "f.example", "g.example", "h.example"} {
+		fam := personaFamilyFor("", host)
+		id, ok := helloFor(ctx, host)
+		if !ok {
+			t.Fatalf("%s: impersonation off under an active profile", host)
+		}
+		if id != helloForFamily(fam) {
+			t.Fatalf("%s: hello %v does not match persona family %q", host, id, fam)
+		}
+		seen[fam] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("expected the hello to vary by persona family across hosts, saw only %v", seen)
+	}
+}
+
+// TestHelloOffWithoutProfile: no profile, no forced mode → no impersonation.
+func TestHelloOffWithoutProfile(t *testing.T) {
+	prev := CurrentProfile()
+	t.Cleanup(func() { SetProfile(prev) })
+	SetProfile(Profile{Name: "off"}) // RPS 0
+	if _, ok := helloFor(context.Background(), "x.example"); ok {
+		t.Fatal("impersonation on with no profile and no forced mode")
 	}
 }

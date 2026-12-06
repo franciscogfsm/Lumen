@@ -127,6 +127,25 @@ func TestApplyPersona(t *testing.T) {
 		t.Fatalf("non-hint persona: %v", h)
 	}
 
+	// A tool's generic */* is a tell beside a Chrome UA: replace it when we take
+	// over the identity.
+	h = http.Header{}
+	h.Set("User-Agent", "curl/8.5.0")
+	h.Set("Accept", "*/*")
+	applyPersona(h, p, http.MethodGet)
+	if h.Get("Accept") != p.Accept {
+		t.Fatalf("tool */* not replaced with persona Accept: %v", h)
+	}
+
+	// A deliberate Accept is the caller's intent, kept even while the UA is personified.
+	h = http.Header{}
+	h.Set("User-Agent", "curl/8.5.0")
+	h.Set("Accept", "application/json")
+	applyPersona(h, p, http.MethodGet)
+	if h.Get("Accept") != "application/json" {
+		t.Fatalf("deliberate Accept overwritten: %v", h)
+	}
+
 	// Non-GET keeps its own Accept.
 	h = http.Header{}
 	h.Set("User-Agent", "norma/0.4")

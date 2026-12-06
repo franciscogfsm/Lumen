@@ -462,6 +462,9 @@ func (s *sink) Request(f *mproxy.Flow) {
 		s.bypass.Store(keyOf(f), struct{}{})
 		return
 	}
+	if !s.t.recording.Load() {
+		return // govern-only (capture off): no request rewrite, nothing staged to record
+	}
 	set := s.t.rewriteRules.Load()
 	hooks := s.t.tamperHooks.Load()
 	if set.Len(rewrite.PhaseRequest) == 0 && hooks.Len(rewrite.PhaseRequest) == 0 {
@@ -516,6 +519,9 @@ func (s *sink) Response(f *mproxy.Flow) {
 		if f.Response.StatusCode == http.StatusTooManyRequests || f.Response.StatusCode == http.StatusServiceUnavailable {
 			egress.NoteThrottle(host)
 		}
+	}
+	if !s.t.recording.Load() {
+		return // govern-only (capture off): persona state is kept above, nothing is stored
 	}
 	if _, bypassed := s.bypass.LoadAndDelete(keyOf(f)); bypassed {
 		s.t.record(f)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
@@ -369,11 +370,13 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, curlSteer func(c
 	})
 }
 
-// gateHTTPToolVisibility keeps the built-in http tool only on task runs (a target
-// to probe). A non-task run (taskID 0: chat) never sees it, so it costs no prompt
-// tokens there. A user-defined http tool is left untouched.
+// gateHTTPToolVisibility keeps the built-in http tool on task runs (a target to
+// probe) and on any run where a noise profile or TLS impersonation is active —
+// i.e. whenever it would give a governed browser identity curl/WebFetch can't.
+// Only a bare chat with governance off hides it, to save prompt tokens. A
+// user-defined http tool is left untouched.
 func gateHTTPToolVisibility(taskID int64, ts []actool.CoreTool) []actool.CoreTool {
-	if taskID > 0 {
+	if taskID > 0 || egress.CurrentProfile().RPS > 0 || egress.Impersonating() {
 		return ts
 	}
 	out := ts[:0:0]

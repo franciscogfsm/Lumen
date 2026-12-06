@@ -291,7 +291,19 @@ type Traffic struct {
 	// via StartTransparentTCP (P4.1b).
 	transparentMu sync.Mutex
 	transparent   *transparentServer
+	// recording gates whether exchanges are stored and rewrite rules applied. The
+	// proxy always runs (it applies the egress persona + browser TLS under an
+	// active noise profile, which is governance, not capture); when recording is
+	// off it forwards govern-only and stores nothing. Defaults to true so a caller
+	// that never sets it keeps the full-capture behavior. SetRecording follows the
+	// capture toggle, so profile-on + capture-off is governed without recording.
+	recording atomic.Bool
 }
+
+// SetRecording turns storing exchanges (and applying rewrite rules) on or off.
+// The proxy keeps running either way, so persona + TLS governance under a noise
+// profile is unaffected; only persistence is gated.
+func (t *Traffic) SetRecording(on bool) { t.recording.Store(on) }
 
 // Open initializes the traffic tree, blob store and SQLite index under dir.
 func Open(dir, addr string) (*Traffic, error) {
@@ -317,6 +329,7 @@ func Open(dir, addr string) (*Traffic, error) {
 		return nil, err
 	}
 	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{}), snaps: newSnapTable()}
+	t.recording.Store(true) // default on; the manager lowers it to follow the capture toggle
 	if err := t.initIndex(); err != nil {
 		db.Close()
 		return nil, err

@@ -69,7 +69,8 @@ type Worker struct {
 	workDir         string
 	proxyAddr       string
 	proxyCACert     string                  // recording proxy's CA cert path (for WebFetch HTTPS verify)
-	proxyFn         func() (string, string) // optional live resolver (addr, caCert); wins over the static snapshot so a capture toggle takes effect on the next run
+	proxyFn         func() (string, string) // optional live resolver (addr, caCert) for the PROMPT recording signal; wins over the static snapshot
+	egressFn        func() (string, string) // optional live resolver for the TRANSPORT proxy (governance); falls back to proxy()
 	factTraffic     FactTrafficLookup       // proxy captures for fact provenance (nil = activity-only)
 	webSearch       WebSearchOpts           // web_search tool backend selection (off by default)
 	tx              *transcript.Store       // raw LLM conversation persistence (nil = off)
@@ -216,12 +217,27 @@ func (w *Worker) SetProxy(addr, caCert string) { w.proxyAddr, w.proxyCACert = ad
 func (w *Worker) SetProxyResolver(fn func() (string, string)) { w.proxyFn = fn }
 
 // proxy resolves the current recording-proxy address and CA cert: the live
-// resolver when set, otherwise the static snapshot.
+// resolver when set, otherwise the static snapshot. This drives the PROMPT's
+// recording signal (a CA means capture is on); the transport uses egress().
 func (w *Worker) proxy() (addr, caCert string) {
 	if w.proxyFn != nil {
 		return w.proxyFn()
 	}
 	return w.proxyAddr, w.proxyCACert
+}
+
+// SetEgressResolver installs the resolver for the TRANSPORT proxy (Bash + WebFetch):
+// the governed egress proxy, which applies the persona + browser TLS whenever a
+// noise profile is active, independent of the capture toggle. Without it, the
+// transport falls back to the recording snapshot (proxy()).
+func (w *Worker) SetEgressResolver(fn func() (string, string)) { w.egressFn = fn }
+
+// egress resolves the transport proxy for this run.
+func (w *Worker) egress() (addr, caCert string) {
+	if w.egressFn != nil {
+		return w.egressFn()
+	}
+	return w.proxy()
 }
 
 // bashEnv is the proxy env for this run's Bash subcommands. When capture is on but
@@ -629,7 +645,8 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	ctx = intercept.WithReviewContext(ctx, runDir, intercept.ReviewBackground{})
 	workerEnv := newDataEnvelope()
 	overview := renderWorkerGraphOverview(tsx.graphOverviewData(), workerEnv)
-	proxyAddr, proxyCACert := w.proxy()
+	proxyAddr, proxyCACert := w.proxy()    // recording snapshot → prompt signal
+	egressAddr, egressCACert := w.egress() // governed egress → Bash + WebFetch transport
 	staticPart, dynamicTail := workerSystemParts(proxyAddr, proxyCACert, w.workDir, runDir)
 	dynamicTail += frameLessonsBlock(w.lessonsBlock)
 	if w.wantConstraints() {
@@ -677,7 +694,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		Provider:        w.prov,
 		SystemPrompt:    system,
 		DynamicBoundary: boundary,
-		Tools:           withWebFetch(ctx, tools, proxyAddr, proxyCACert),
+		Tools:           withWebFetch(ctx, tools, egressAddr, egressCACert),
 		DeferredTools:   def.Deferred,
 		UnlockSet:       def.Unlock,
 		PermissionMode:  permission.ModeBypass,
@@ -699,7 +716,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		WebSearchProxy:        w.webSearch.Proxy,
 		// Bash subcommands' HTTP goes through the recording proxy + trusts its CA by
 		// default (tools need no -x/-k).
-		BashEnv:    bashEnv(proxyAddr, proxyCACert),
+		BashEnv:    bashEnv(egressAddr, egressCACert),
 		WorkingDir: runDir,
 		MaxTurns:   w.turnCap(ctx), // 0 = unlimited (configurable in agent management); clamped by the intent budget
 		// Wall-clock budget, judged at turn boundaries without interrupting mid-flight;

@@ -177,9 +177,9 @@ type hostState struct {
 // politeStep (capped at politeMax); after politeDecay without pressure it
 // halves back toward 1.
 const (
-	politeStep   = 1.75
-	politeMax    = 8
-	politeDecay  = 2 * time.Minute
+	politeStep  = 1.75
+	politeMax   = 8
+	politeDecay = 2 * time.Minute
 )
 
 type flight struct {
@@ -619,12 +619,19 @@ func (t *transport) shape(req *http.Request) *http.Request {
 		}
 	} else {
 		p := personaFor(personaKeyForTask(task, host))
+		personified := false
 		if ua := req.Header.Get("User-Agent"); ua == "" || isToolUserAgent(ua) {
 			set("User-Agent", p.UserAgent)
 			p.setClientHints(set)
+			personified = true
 		}
-		if req.Method == http.MethodGet && req.Header.Get("Accept") == "" {
-			set("Accept", p.Accept)
+		// Match Accept to the identity: fill when missing, and when we replaced a
+		// tool UA also replace the tool-generic */* (a */* next to a Chrome UA is a
+		// tell). A deliberate Accept is left alone.
+		if req.Method == http.MethodGet {
+			if a := req.Header.Get("Accept"); a == "" || (personified && a == "*/*") {
+				set("Accept", p.Accept)
+			}
 		}
 		if req.Header.Get("Accept-Language") == "" {
 			set("Accept-Language", p.AcceptLanguage)

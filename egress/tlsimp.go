@@ -59,8 +59,8 @@ func initTLSImpersonate() {
 	}
 }
 
-// tlsImpersonate resolves the ClientHelloID to use for one handshake: ok is
-// false when the next TLS handshake should be a plain crypto/tls one.
+// tlsImpersonate reports whether impersonation is on at all (not which hello).
+// In auto mode it follows the noise profile. Use helloFor for the per-dial hello.
 func tlsImpersonate() (id utls.ClientHelloID, ok bool) {
 	tlsImpOnce.Do(initTLSImpersonate)
 	switch tlsImpMode {
@@ -75,10 +75,51 @@ func tlsImpersonate() (id utls.ClientHelloID, ok bool) {
 	case "off":
 		return utls.ClientHelloID{}, false
 	default: // auto: follow the noise profile
-		if CurrentProfile().RPS > 0 {
-			return utls.HelloChrome_120, true
+		return utls.HelloChrome_120, CurrentProfile().RPS > 0
+	}
+}
+
+// helloFor is the ClientHello for one handshake to host, under ctx. A forced
+// LUMEN_TLS_IMPERSONATE wins; "off" disables; in auto mode the hello matches the
+// browser family of the persona the header layer will use for this (task, host),
+// so the JA3/JA4 and the User-Agent/client-hints agree.
+func helloFor(ctx context.Context, host string) (utls.ClientHelloID, bool) {
+	tlsImpOnce.Do(initTLSImpersonate)
+	switch tlsImpMode {
+	case "chrome", "firefox", "safari", "ios", "off":
+		return tlsImpersonate()
+	default: // auto
+		if CurrentProfile().RPS <= 0 {
+			return utls.ClientHelloID{}, false
 		}
-		return utls.ClientHelloID{}, false
+		return helloForFamily(personaFamilyFor(taskKey(ctx), host)), true
+	}
+}
+
+// hostKeyForDial derives the persona host key from a dial addr, matching
+// HostKey's rule (drop the default 443) so the TLS hello keys on the same persona
+// the header layer picks for this host.
+func hostKeyForDial(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return strings.ToLower(addr)
+	}
+	host = strings.ToLower(host)
+	if port == "" || port == "443" {
+		return host
+	}
+	return net.JoinHostPort(host, port)
+}
+
+// helloForFamily maps a persona browser family to its uTLS ClientHello.
+func helloForFamily(family string) utls.ClientHelloID {
+	switch family {
+	case "firefox":
+		return utls.HelloFirefox_120
+	case "safari":
+		return utls.HelloSafari_16_0
+	default:
+		return utls.HelloChrome_120
 	}
 }
 
@@ -128,7 +169,7 @@ func ImpersonateTLS(tr *http.Transport) *http.Transport {
 			host = addr
 		}
 		alpn := nextProtosOf(base)
-		if id, ok := tlsImpersonate(); ok {
+		if id, ok := helloFor(ctx, hostKeyForDial(addr)); ok {
 			spec, serr := impersonatedSpec(id)
 			if serr != nil {
 				_ = raw.Close()
