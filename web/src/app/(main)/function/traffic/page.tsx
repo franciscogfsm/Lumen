@@ -500,10 +500,12 @@ export default function TrafficPage() {
           </span>
           <BrowserLauncher
             recorder={traffic?.recorder}
-            onLaunched={(h) => {
+            onImportHar={harImporting ? undefined : () => harInputRef.current?.click()}
+            onWatch={(h) => {
               setHost(h);
               setHostQ(h); // skip the debounce so the list narrows at once
               setPage(0);
+              setSelected(null);
               // Server clock from the last poll: a little early, never late.
               setSession({ since: traffic?.now ?? Math.floor(Date.now() / 1000), host: h });
               setSessionOnly(true);

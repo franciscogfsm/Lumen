@@ -510,16 +510,8 @@ function DraftChat({
   return (
     <>
       {/* empty / landing state fills the panel */}
-      <div className="lumen-enter flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl border bg-card shadow-sm">
-          <AgentGlyph className="size-7" />
-        </div>
-        <div className="font-medium text-base tracking-tight">
-          {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
-        </div>
-        {agent?.description && (
-          <p className="line-clamp-2 max-w-sm text-muted-foreground text-xs">{agent.description}</p>
-        )}
+      <div className="lumen-enter flex min-h-0 flex-1 items-center justify-center px-4">
+        <AgentGlyph aria-hidden="true" className="size-7" />
       </div>
 
       <Composer
