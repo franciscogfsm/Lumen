@@ -6,6 +6,14 @@ Both routes require the standard administrator JWT (`Authorization: Bearer <toke
 
 ---
 
+## Capture a browser tab with the Lumen extension
+
+1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode**, choose **Load unpacked**, and select the `browser-extension` folder from this repository.
+2. Open DevTools on the tab you want to record and select **Lumen**. Click **Start recording** before using the page or reloading it. Keep DevTools open during the capture.
+3. Click **Stop recording** and **Save HAR for Lumen**. In Lumen, open **Traffic → Import HAR** and select the saved file.
+
+The extension captures up to 2,000 completed HTTP(S) requests from the inspected tab. The HAR includes URLs without query strings, methods, status codes and timing. It excludes headers, cookies and bodies. You review and import the file through your existing Lumen session.
+
 ## Import: `POST /api/traffic/import/har`
 
 ### Request format

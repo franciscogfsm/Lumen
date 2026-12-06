@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Lumen Traffic Capture",
+  "version": "0.1.0",
+  "description": "Record request metadata from the tab you are inspecting and export it to Lumen.",
+  "devtools_page": "devtools.html"
+}

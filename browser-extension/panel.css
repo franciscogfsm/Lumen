@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  max-width: 39rem;
+  padding: 1.25rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+p {
+  margin: 0.65rem 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+button {
+  background: ButtonFace;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+  color: ButtonText;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+}
+
+#record {
+  background: Highlight;
+  border-color: Highlight;
+  color: HighlightText;
+}
+
+button:disabled {
+  color: GrayText;
+  cursor: default;
+}

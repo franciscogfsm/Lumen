@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lumen Traffic Capture</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="panel.js" type="module"></script>
+</head>
+<body>
+  <main>
+    <h1>Lumen Traffic Capture</h1>
+    <p>Capture requests from this tab. URL query strings, headers, cookies and bodies are excluded.</p>
+    <div class="actions">
+      <button id="record" type="button">Start recording</button>
+      <button id="save" type="button" disabled>Save HAR for Lumen</button>
+    </div>
+    <p id="status" role="status">Ready</p>
+    <p>In Lumen, use <strong>Traffic → Import HAR</strong> to add the saved file.</p>
+  </main>
+</body>
+</html>
